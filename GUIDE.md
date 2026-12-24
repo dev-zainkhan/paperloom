@@ -107,7 +107,9 @@ developer menu, **Ctrl+C** stops it.
 |---|---|
 | Screens | `app\` (e.g. `app\(tabs)\index.tsx` is the Home tab) |
 | PDF logic (merge, split, lock…) | `src\lib\pdfEdit.ts` |
-| Word and PowerPoint export | `src\lib\officeWrite.ts` |
+| Word, Excel and PowerPoint export | `src\lib\officeWrite.ts` |
+| How tables are found on a page | `src\lib\textLayout.ts` (`toTable`) |
+| What a backup contains | `src\lib\backupFormat.ts` |
 | How Word, PowerPoint and Excel files are shown | `viewer\`, then `npm run build:viewer` |
 | Colors, spacing, fonts | `src\theme\index.ts` |
 | Tools on the Tools tab | `src\features\tools.ts` |
@@ -124,7 +126,7 @@ More detail on how the code fits together: [TECHNICAL.md](./TECHNICAL.md).
 npm run check
 ```
 
-This checks the types and runs every PDF, Word, PowerPoint and text function on real files.
+This checks the types and runs every PDF, Word, Excel, PowerPoint, backup and text function on real files.
 
 ### 2.4 When you need a full rebuild
 
@@ -218,12 +220,17 @@ new key for an app that is already on Play.)
 In `app.config.ts`:
 
 ```ts
-version: '2.0.1',       // shown to users; bump for each release
+version: '2.1.1',       // shown to users; bump for each release
 android: {
-  versionCode: 12,      // MUST go up by 1 for every upload to Play
+  versionCode: 13,      // MUST go up by 1 for every upload to Play
 ```
 
 ### 5.3 Build
+
+Is the laptop busy or short on memory? GitHub can build a test APK for you: open the
+repository's **Actions** tab, choose **Build APK > Run workflow**, and download
+`paperloom-apk` from the finished run. It carries the public debug key, so it is for
+testing only. The file for Google Play is always built here, where your key is:
 
 ```powershell
 npm run build:aab

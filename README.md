@@ -3,10 +3,11 @@
 Scan paper, open any document, and work on PDFs, entirely on the phone. Android app
 built with Expo SDK 56, React Native 0.85 and TypeScript.
 
-- **Scan:** automatic edges, shadow and stain removal, five looks, re-crop at any time.
+- **Scan:** automatic edges, shadow and stain removal, five looks, re-crop at any time. ID cards: front and back on one page.
 - **Open:** PDF, Word, PowerPoint, Excel, OpenDocument, RTF, CSV and text.
-- **Make:** searchable PDF, Word, PowerPoint, pictures or text from a scan; PDF from Office files.
+- **Make:** searchable PDF, Word, Excel, PowerPoint, pictures or text from a scan; Word or Excel from a PDF; PDF from Office files.
 - **Work on PDFs:** merge, split, organise pages, compress, number, watermark, sign, add or remove a password.
+- **Back up:** all documents in one file, restored on any phone.
 - No account, no ads, no watermark, no upload.
 
 | Read | For |
@@ -36,8 +37,9 @@ the app has its own native code.
 |---|---|
 | `npm run dev` | Device or emulator, install if needed, live reload |
 | `npm run dev:rebuild` | Same, after a native change |
-| `npm run check` | Types, plus real-file tests of the PDF, Word, PowerPoint and text code |
+| `npm run check` | Types, plus real-file tests of the PDF, Word, Excel, PowerPoint, backup and text code |
 | `npm run build:viewer` | Rebuild the document viewer after changing `viewer/` |
 | `npm run build:icons` | Redraw all icons from `scripts/build-icons.mjs` |
 | `npm run build:apk` | Release APK for a real phone, in `release\` |
+| `gh workflow run build-apk.yml` | Test APK built by GitHub instead of this laptop (Actions tab) |
 | `npm run build:aab` | Signed bundle for Google Play, in `release\` |

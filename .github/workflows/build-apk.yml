@@ -1,0 +1,47 @@
+# Builds an APK on GitHub's computers, for when this laptop is busy.
+# Start it on GitHub under Actions > Build APK > Run workflow, or with:
+#
+#   gh workflow run build-apk.yml
+#
+# The APK is signed with Android's public debug key: fine for testing, refused by Google
+# Play. The upload key is not stored on GitHub and must stay that way.
+name: Build APK
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Types and tests
+        run: npm run check
+      - name: Install the NDK (same version as plugins/withBuildSettings.js)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build
+        working-directory: android
+        run: >
+          ./gradlew assembleRelease --no-daemon --console=plain
+          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+          -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paperloom-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
