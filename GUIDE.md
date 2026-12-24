@@ -44,7 +44,7 @@ version React Native needs (JDK 17) into the project folder.
 ### 1.3 Get the code
 
 ```powershell
-git clone https://github.com/dev-zainkhan/dec-scanner-v2.git D:\paperloom
+git clone https://github.com/dev-zainkhan/paperloom.git D:\paperloom
 cd D:\paperloom
 ```
 
