@@ -9,7 +9,7 @@ import { DocRow } from '@/components/DocRow';
 import { Button, Empty, Field, Header, Row, Segmented } from '@/components/ui';
 import { openDoc, runSave, runShare, scanToPdf, shareDoc, saveDoc, sizeNote } from '@/features/documents';
 import { TOOLS, type Tool, type ToolId } from '@/features/tools';
-import { newWorkFile } from '@/lib/files';
+import { newWorkFile, sanitizeFileName } from '@/lib/files';
 import { defaultTitle, parsePageRange, plural } from '@/lib/format';
 import { addResult } from '@/lib/importer';
 import { buildDocx, type WordPage } from '@/lib/officeWrite';
@@ -240,7 +240,7 @@ async function execute(tool: Tool, docs: Doc[], o: Options, report: Report): Pro
       const pictures: OutFile[] = [];
       const total = pagesIn(doc);
       for (let i = 0; i < total; i++) {
-        const name = `${doc.title} ${i + 1}.jpg`;
+        const name = sanitizeFileName(`${doc.title} ${i + 1}.jpg`);
         const target = newWorkFile(name);
         if (doc.kind === 'scan') await new File(doc.pages[i].uri).copy(target);
         else await docKit().renderPdfPage(doc.uri, i, 2200, target.uri, 92);

@@ -9,6 +9,7 @@ import {
   PDFArray,
   PDFDict,
   PDFDocument,
+  PDFHeader,
   PDFName,
   PDFNumber,
   PDFRawStream,
@@ -157,6 +158,9 @@ export async function arrangePages(bytes: Uint8Array, plan: PagePlan[]): Promise
 
 export async function lockPdf(bytes: Uint8Array, password: string): Promise<Uint8Array> {
   const pdf = await openPdf(bytes);
+  // The library picks the cipher from the file's version: a PDF 1.3 or 2.0 would get 40-bit RC4,
+  // which is quickly cracked. Version 1.7 always means 128-bit AES, and is what save() writes anyway.
+  pdf.context.header = PDFHeader.forVersion(1, 7);
   pdf.encrypt({
     userPassword: password,
     ownerPassword: password,

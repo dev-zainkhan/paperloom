@@ -30,6 +30,19 @@ export function relativeDate(ts: number): string {
   });
 }
 
+/** Numbers repeated file names, "a.jpg" and "a (2).jpg", so none replaces another in a zip. */
+export function uniqueNames(names: string[]): string[] {
+  const taken = new Set<string>();
+  return names.map((name) => {
+    const dot = name.lastIndexOf('.');
+    const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    let unique = name;
+    for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${stem} (${n})${ext}`;
+    taken.add(unique.toLowerCase());
+    return unique;
+  });
+}
+
 /** Parses "1-3, 5, 8-" into zero-based page indexes. Returns null if it doesn't make sense. */
 export function parsePageRange(input: string, total: number): number[] | null {
   const parts = input.split(/[,;\s]+/).filter(Boolean);

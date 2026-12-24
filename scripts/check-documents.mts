@@ -8,7 +8,7 @@ import { PDFDocument, StandardFonts, degrees } from '@cantoo/pdf-lib';
 import { unzipSync, strFromU8 } from 'fflate';
 import * as pdf from '../src/lib/pdfEdit';
 import { buildDocx, buildPptx } from '../src/lib/officeWrite';
-import { parsePageRange } from '../src/lib/format';
+import { parsePageRange, uniqueNames } from '../src/lib/format';
 
 globalThis.crypto ??= webcrypto as Crypto;
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'paperloom-'));
@@ -77,6 +77,17 @@ await check('unlock with the password', async () => {
   keep('unlocked.pdf', open);
   same(await pdf.pageCount(open), 5);
 });
+await check('every PDF version gets strong encryption', async () => {
+  for (const version of ['1.2', '1.3', '1.4', '1.6', '1.7', '2.0']) {
+    const older = Buffer.from(five);
+    older.write(`%PDF-${version}`, 0, 'latin1');
+    const locked = await pdf.lockPdf(older, 'secret');
+    const text = Buffer.from(locked).toString('latin1');
+    // V 4 with AESV2 is 128-bit AES. V 1 would be 40-bit RC4.
+    if (!/\/V 4\b/.test(text) || !text.includes('/AESV2')) throw new Error(`PDF ${version} got weak encryption`);
+    same(await pdf.pageCount(await pdf.unlockPdf(locked, 'secret')), 5);
+  }
+});
 await check('author-restricted PDF asks for the owner password', async () => {
   const doc = await PDFDocument.load(five);
   doc.encrypt({ userPassword: '', ownerPassword: 'boss', permissions: { modifying: false } });
@@ -130,6 +141,9 @@ await check('page ranges', () => {
   same(parsePageRange('0', 6), null);
   same(parsePageRange('7', 6), null);
   same(parsePageRange('abc', 6), null);
+});
+await check('repeated file names are kept apart', () => {
+  same(uniqueNames(['a.jpg', 'A.jpg', 'a (2).jpg', 'b.jpg']), ['a.jpg', 'A (2).jpg', 'a (2) (2).jpg', 'b.jpg']);
 });
 
 // Results are only kept when a folder was given, or to look into a failure.

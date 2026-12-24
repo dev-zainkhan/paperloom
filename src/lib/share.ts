@@ -4,6 +4,7 @@ import { File } from 'expo-file-system';
 import { zipSync } from 'fflate';
 import { docKit } from '../../modules/doc-kit';
 import { newWorkFile, sanitizeFileName } from './files';
+import { uniqueNames } from './format';
 
 /** A finished file, ready to save or share under a readable name. */
 export interface OutFile {
@@ -31,7 +32,9 @@ export async function shareFiles(files: OutFile[], zipName: string): Promise<voi
   if (files.length > 1) {
     // Android's share sheet takes one file here, so several travel as a zip.
     const entries: Record<string, [Uint8Array, { level: 0 }]> = {};
-    for (const f of files) entries[f.name] = [await new File(f.uri).bytes(), { level: 0 }];
+    // Long titles are cut short, which can leave several pages with the same name.
+    const names = uniqueNames(files.map((f) => f.name));
+    for (const [i, f] of files.entries()) entries[names[i]] = [await new File(f.uri).bytes(), { level: 0 }];
     file = writeOut(zipSync(entries), `${zipName}.zip`, 'application/zip');
   }
   await Sharing.shareAsync(file.uri, { mimeType: file.mime, dialogTitle: file.name });
