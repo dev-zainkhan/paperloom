@@ -9,4 +9,7 @@ config.resolver.blockList = [
   /[\\/]\.build-cache[\\/].*/,
 ];
 
+// The offline document viewer ships as a plain file.
+config.resolver.assetExts.push('html');
+
 module.exports = config;

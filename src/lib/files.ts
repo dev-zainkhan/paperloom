@@ -1,78 +1,69 @@
-import { Image } from 'react-native';
-import * as FileSystem from 'expo-file-system/legacy';
+import { Directory, File, Paths } from 'expo-file-system';
 
-/** Scanned page images. Persistent and private to the app. */
-const PAGES_DIR = `${FileSystem.documentDirectory}pages/`;
-/** PDFs produced by exports and tools. Temporary: cleared on every app start. */
-const EXPORTS_DIR = `${FileSystem.cacheDirectory}exports/`;
+function ensure(dir: Directory): Directory {
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  return dir;
+}
+
+/** Page photos and finished pages. Private to the app and kept until deleted. */
+export const pagesDir = () => ensure(new Directory(Paths.document, 'pages'));
+/** Files the user opened or a tool created. */
+export const filesDir = () => ensure(new Directory(Paths.document, 'files'));
+/** First-page pictures of library files. */
+export const coversDir = () => ensure(new Directory(Paths.document, 'covers'));
+/** Scratch space: exports, previews, rendered PDF pages. Emptied on every start. */
+const workDir = () => ensure(new Directory(Paths.cache, 'work'));
 
 export function newId(): string {
-  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Makes a string safe to use as a file name on Android. */
 export function sanitizeFileName(name: string): string {
-  return name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'document';
+  const clean = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '').trim();
+  // Shorten the title, never the extension.
+  const ext = /\.[a-z0-9]{1,5}$/i.exec(clean)?.[0] ?? '';
+  return `${clean.slice(0, clean.length - ext.length).slice(0, 110).trim() || 'document'}${ext}`;
 }
 
-async function ensureDir(dir: string): Promise<void> {
-  const info = await FileSystem.getInfoAsync(dir);
-  if (!info.exists) await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+export function splitName(fileName: string): { title: string; ext: string } {
+  const dot = fileName.lastIndexOf('.');
+  if (dot <= 0) return { title: fileName, ext: '' };
+  return { title: fileName.slice(0, dot), ext: fileName.slice(dot + 1).toLowerCase() };
 }
 
-export function readBase64(uri: string): Promise<string> {
-  return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+/** A unique scratch folder, so a file can keep a readable name in the share sheet. */
+export function newWorkDir(): Directory {
+  return ensure(new Directory(workDir(), newId()));
 }
 
-export function writeBase64(uri: string, base64: string): Promise<void> {
-  return FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
+export function newWorkFile(name: string): File {
+  return new File(newWorkDir(), sanitizeFileName(name));
 }
 
-/** Best-effort delete; never throws. */
-export async function deleteFile(uri: string): Promise<void> {
-  try {
-    await FileSystem.deleteAsync(uri, { idempotent: true });
-  } catch {
-    // Cleanup failures are not worth surfacing to the user.
+export function clearWork(): void {
+  // Ours, and the copies Expo's pickers and printer leave behind.
+  for (const name of ['work', 'DocumentPicker', 'ImagePicker', 'Print']) {
+    try {
+      const dir = new Directory(Paths.cache, name);
+      if (dir.exists) dir.delete();
+    } catch {
+      // Leftovers are harmless; Android clears the cache when space runs low.
+    }
   }
 }
 
-export async function fileSize(uri: string): Promise<number> {
-  const info = await FileSystem.getInfoAsync(uri);
-  return info.exists && !info.isDirectory ? info.size : 0;
+/** Best-effort delete; never throws. */
+export function deleteFile(uri: string | undefined): void {
+  if (!uri) return;
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // Nothing the user could do about it.
+  }
 }
 
-export function getImageSize(uri: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve) => {
-    Image.getSize(
-      uri,
-      (width, height) => resolve({ width, height }),
-      () => resolve({ width: 0, height: 0 }),
-    );
-  });
-}
-
-/** Copies a scanner temp image into persistent page storage and returns the new uri. */
-export async function persistPageImage(sourceUri: string): Promise<string> {
-  await ensureDir(PAGES_DIR);
-  const ext = sourceUri.split('.').pop()?.split('?')[0]?.toLowerCase() ?? '';
-  const safeExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext) ? ext : 'jpg';
-  const dest = `${PAGES_DIR}${newId()}.${safeExt}`;
-  await FileSystem.copyAsync({ from: sourceUri, to: dest });
-  return dest;
-}
-
-/**
- * Returns a fresh path for an exported PDF. Each export gets its own folder so the
- * file keeps a readable name (shown in the share sheet) without ever colliding.
- */
-export async function newExportPath(name: string): Promise<string> {
-  const dir = `${EXPORTS_DIR}${newId()}/`;
-  await ensureDir(dir);
-  return `${dir}${sanitizeFileName(name)}.pdf`;
-}
-
-/** Removes PDFs left over from previous sessions. */
-export async function clearExports(): Promise<void> {
-  await deleteFile(EXPORTS_DIR);
+export function fileSize(uri: string): number {
+  const file = new File(uri);
+  return file.exists ? file.size : 0;
 }

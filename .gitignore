@@ -15,6 +15,8 @@ expo-env.d.ts
 .build-cache/
 *.apk
 *.aab
+/release
+modules/*/android/build/
 
 # Signing keys and secrets: never commit these
 signing.properties

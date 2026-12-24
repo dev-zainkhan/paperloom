@@ -1,4 +1,4 @@
-# PDF & Image Scanner: complete guide
+# Paperloom: complete guide
 
 Everything you need, start to finish: set up a Windows laptop, run the app with
 live reload, test on your phone, build a Play Store release, and push your work
@@ -43,14 +43,14 @@ version React Native needs (JDK 17) into the project folder.
 
 ### 1.3 Get the code
 
-Clone into a folder **without spaces** in its path. `D:\scanova` works;
-`D:\scanova 2` or `D:\My Projects\scanova` do not (the Android C++ build breaks on
-spaces).
-
 ```powershell
-git clone https://github.com/dev-zainkhan/dec-scanner-v2.git D:\scanova
-cd D:\scanova
+git clone https://github.com/dev-zainkhan/dec-scanner-v2.git D:\paperloom
+cd D:\paperloom
 ```
+
+A folder without spaces is simplest. With a space (such as `D:\pdf scanner`) everything
+still works, but the Android C++ tools can't handle it, so the scripts build in a synced
+copy at `D:\paperloom-build`. Always edit the original folder, never the copy.
 
 ### 1.4 Install everything the project needs
 
@@ -59,8 +59,8 @@ npm run setup
 ```
 
 This checks Node, Git and the Android SDK, downloads JDK 17 into `.build-cache\`
-if needed, and runs `npm install`. Everything it downloads stays inside the
-project folder, so nothing new goes to drive C:.
+if needed, and runs `npm install`. Nothing new goes to drive C:. If you have set
+`GRADLE_USER_HOME`, that Gradle cache is used.
 
 ### 1.5 Open it in VS Code
 
@@ -106,11 +106,14 @@ developer menu, **Ctrl+C** stops it.
 | To change… | Edit |
 |---|---|
 | Screens | `app\` (e.g. `app\(tabs)\index.tsx` is the Home tab) |
-| PDF logic (merge, split, lock…) | `src\lib\pdf.ts` |
-| Colors, spacing, fonts | `src\theme\` |
-| Tool tiles on the Tools tab | `src\features\tools.ts` |
-| App name, package, permissions | `app.config.ts` (needs a rebuild, see 2.4) |
-| AdMob IDs | `src\config\admob.json` (needs a rebuild) |
+| PDF logic (merge, split, lock…) | `src\lib\pdfEdit.ts` |
+| Word and PowerPoint export | `src\lib\officeWrite.ts` |
+| How Word, PowerPoint and Excel files are shown | `viewer\`, then `npm run build:viewer` |
+| Colors, spacing, fonts | `src\theme\index.ts` |
+| Tools on the Tools tab | `src\features\tools.ts` |
+| Scanner, page clean-up, text recognition | `modules\doc-kit\android\` (needs a rebuild, see 2.4) |
+| Logo and icons | `scripts\build-icons.mjs`, then `npm run build:icons` |
+| App name, permissions, file types | `app.config.ts` (needs a rebuild) |
 | Privacy policy link, support email | `src\config\app.ts` |
 
 More detail on how the code fits together: [TECHNICAL.md](./TECHNICAL.md).
@@ -118,17 +121,17 @@ More detail on how the code fits together: [TECHNICAL.md](./TECHNICAL.md).
 ### 2.3 Check your code before saving it
 
 ```powershell
-npm run typecheck
+npm run check
 ```
 
-No output means no errors.
+This checks the types and runs every PDF, Word, PowerPoint and text function on real files.
 
 ### 2.4 When you need a full rebuild
 
 Live reload only covers TypeScript/JavaScript. Rebuild the native app after you:
 
 - install or update an npm package,
-- change `app.config.ts` or `src\config\admob.json`,
+- change `app.config.ts`, `plugins\` or the Kotlin code in `modules\`,
 - see an error like *"native module … not found"*.
 
 ```powershell
@@ -173,9 +176,6 @@ The camera scanner needs a real phone (emulators usually can't scan).
    With the phone connected, no emulator is started. The first run builds the
    app for the phone's processor (another long build, once).
 
-Development builds always show Google's **test** ads, so tapping them is safe.
-**Never tap real ads** in the Play Store version: AdMob bans accounts for that.
-
 ---
 
 ## 4. All commands
@@ -187,7 +187,10 @@ Development builds always show Google's **test** ads, so tapping them is safe.
 | `npm run dev -- -Avd NAME` | Same, on a specific emulator |
 | `npm run dev:rebuild` | Rebuild + reinstall the native app, then live reload |
 | `npm start` | Live reload only (app must already be installed) |
-| `npm run typecheck` | Check the TypeScript code for errors |
+| `npm run check` | Check types and test the document code on real files |
+| `npm run typecheck` | Types only |
+| `npm run build:viewer` | Rebuild the document viewer after changing `viewer\` |
+| `npm run build:icons` | Redraw all icons |
 | `npm run doctor` | Check Expo config and package versions |
 | `npm run create-upload-key` | Create the Play upload key (once per app, ever) |
 | `npm run build:aab` | Signed bundle to upload to Google Play |
@@ -203,8 +206,8 @@ The upload key is **not** in GitHub on purpose. Copy your two backed-up files in
 the project folder:
 
 ```text
-D:\scanova\keys\upload-key.jks
-D:\scanova\signing.properties
+keys\upload-key.jks
+signing.properties
 ```
 
 (On the laptop where you created the key they are already there. Never create a
@@ -215,9 +218,9 @@ new key for an app that is already on Play.)
 In `app.config.ts`:
 
 ```ts
-version: '1.0.1',       // shown to users; bump for each release
+version: '2.0.1',       // shown to users; bump for each release
 android: {
-  versionCode: 2,       // MUST go up by 1 for every upload to Play
+  versionCode: 12,      // MUST go up by 1 for every upload to Play
 ```
 
 ### 5.3 Build
@@ -226,11 +229,7 @@ android: {
 npm run build:aab
 ```
 
-When it says `BUILD SUCCESSFUL`, the file to upload is:
-
-```text
-android\app\build\outputs\bundle\release\app-release.aab
-```
+The file to upload is `release\Paperloom-<version>.aab`.
 
 The first release build on a laptop takes a long time (it compiles for all four
 phone processor types); later ones take a few minutes.
@@ -243,7 +242,7 @@ release notes → **Next** → **Save** → **Publishing overview** → **Send f
 
 The warning *"There is no deobfuscation file…"* is normal and can be ignored.
 
-Full Play Console and AdMob walkthrough (forms, Data safety answers, testers,
+Full Play Console walkthrough (forms, Data safety answers, testers,
 production access): [docs/RELEASE.md](./docs/RELEASE.md).
 
 ---
@@ -298,14 +297,16 @@ git config --global user.email "you@example.com"
 
 | Problem | Fix |
 |---|---|
-| Hundreds of `undefined symbol` errors (`ld.lld`) | The project path has a space. Clone to e.g. `D:\scanova`, delete `node_modules` and `android`, run `npm run setup`. |
+| Hundreds of `undefined symbol` errors (`ld.lld`) | Something built in a path with a space. Start builds only with the `npm run` scripts, not from Android Studio. |
+| `paperloom-build already exists and wasn't created by this script` | A folder of yours has that name. Rename it. |
+| The laptop freezes during a build | Close the emulator and Chrome first; a build needs about 5 GB of free memory. |
 | `JDK 17 not found` | Run `npm run setup` (downloads it into `.build-cache`). |
 | `adb devices` shows `unauthorized` | Unlock the phone and tap **Allow** on the USB debugging prompt; replug the cable if no prompt appears. |
 | `No connected devices!` | Phone unplugged or USB debugging off; check `adb devices`. |
 | Stuck on *"Starting project…"* | Press Ctrl+C and run `npm run dev` again (it starts Metro in offline mode, which avoids slow-network hangs). |
 | App shows *"There was a problem loading the project"* | Metro wasn't ready yet. Wait until the terminal shows *Logs for your project will appear below*, then tap **Reload** on the phone. |
 | Icons show as empty boxes | Reload the app once Metro has finished starting (press **r** in the Metro terminal). |
-| Phone opens the wrong (old) app | Another installed app uses the same link. Uninstall the old app, or open **PDF & Image Scanner** from the app drawer. |
+| Phone opens the wrong (old) app | Another installed app uses the same link. Uninstall the old app, or open **Paperloom** from the app drawer. |
 | `native module … not found` | `npm run dev:rebuild` |
 | Changes don't appear | Press **r** in the Metro terminal; if still stale, `npx expo start --dev-client --clear`. |
 | `No upload key yet` when building | Copy `keys\upload-key.jks` and `signing.properties` into the project (see 5.1). |
@@ -322,6 +323,7 @@ These folders are all re-created automatically when needed:
 |---|---|---|
 | `android\` | Generated native project and build output | 2–6 GB |
 | `.build-cache\` | Gradle cache, temp files, npm cache, JDK 17 | 2–5 GB |
+| `D:\paperloom-build\` | Build copy, only when the project path has a space | 4–8 GB |
 | `node_modules\` | npm packages | ~1 GB |
 
 ```powershell

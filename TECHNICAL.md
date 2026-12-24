@@ -1,109 +1,90 @@
-# PDF & Image Scanner: technical overview
+# Paperloom: technical overview
 
-Android-first document scanner built with Expo SDK 56 (React Native 0.85,
-TypeScript, Expo Router). Everything runs on the device; there is no backend.
+Everything runs on the device. There is no backend and the app makes no network requests
+of its own.
 
-## Libraries
+## The four engines
 
-| Area | Library |
-|---|---|
-| Navigation | Expo Router (file-based), bottom tabs |
-| State | Zustand, persisted to AsyncStorage |
-| Scanning | `react-native-document-scanner-plugin` (Google ML Kit document scanner) |
-| Images â†’ PDF | `expo-print` (HTML with inlined images) |
-| PDF editing | `@cantoo/pdf-lib` (merge, split, encrypt) |
-| PDF â†’ images | `react-native-pdf-to-image` (used by Compress for imported PDFs) |
-| Image re-encoding | `expo-image-manipulator` |
-| Files | `expo-file-system/legacy`, `expo-document-picker`, Storage Access Framework |
-| Ads | `react-native-google-mobile-ads` (AdMob + UMP consent) |
-| Dev builds | `expo-dev-client` |
+| Job | Where | How |
+|---|---|---|
+| Capture | `modules/doc-kit` (Kotlin) | Google ML Kit document scanner, full mode, gallery import on |
+| Page clean-up, OCR, PDF pages | `modules/doc-kit` (Kotlin) | Own image pipeline; ML Kit text recognition (Latin model bundled); Android `PdfRenderer` |
+| Showing Office files | `viewer/` (web page in a WebView) | `docx-preview`, `@aiden0z/pptx-renderer`, SheetJS, own readers for old `.doc`, `.ppt`, `.rtf` |
+| Editing and writing files | `src/lib/pdfEdit.ts`, `src/lib/officeWrite.ts` | `@cantoo/pdf-lib`; Word and PowerPoint files written by hand and zipped with `fflate` |
 
 ## Layout
 
 ```text
-app/                         Screens (Expo Router: file path = route)
-  _layout.tsx                Root stack, ad banner, app start-up (ads, temp cleanup)
-  (tabs)/index.tsx           Library (Home)
-  (tabs)/tools.tsx           Scan + PDF tool tiles
-  (tabs)/me.tsx              Settings: stats, privacy policy, ad privacy choices
-  document/[id].tsx          Document detail: pages, reorder, rename, save, share
-  merge.tsx split.tsx compress.tsx lock.tsx    PDF tools
+app/                       Screens (Expo Router: file path = route)
+  (tabs)/                  Home, Files, Tools, Settings; the Scan button is in _layout.tsx
+  scan/[id]                Pages of a scan: reorder, add, export
+  page/[id]                Page editor: look, crop, rotate, adjust
+  view/[id]                Viewer for every file type (?pdf=1 converts to PDF at once)
+  text/[id]                Recognised text
+  sign/[id] organize/[id]  Tools with a screen of their own
+  tool/[id]                All other tools: pick, options, result
+  incoming, +native-intent Files from "Open with" and "Share"
 src/
-  config/admob.json          AdMob app + ad unit IDs (the only place to change them)
-  config/app.ts              Privacy policy URL, support email
-  lib/                       Platform logic, no UI
-    files.ts                 Paths, ids, base64 I/O, temp export files
-    pdf.ts                   Imagesâ†’PDF, merge, split, lock, page count
-    compress.ts              Compression levels and pipeline
-    scanner.ts               Native scanner â†’ Page[]
-    save.ts                  Save to a user-picked folder (SAF), share sheet
-    ads.ts                   Consent, SDK start, banner IDs, interstitial preloading
-    format.ts                Page counts, sizes, dates
-  features/                  Logic shared by several screens
-    sources.ts               PdfSource (library doc | picked PDF) helpers
-    fileActions.ts           Save/share with interstitial + user-facing errors
-    tools.ts                 Tool tile registry for the Tools tab
-  components/                Reusable UI (ui/ holds the design-system primitives)
-  hooks/useScanToDocument.ts Scan â†’ new document â†’ open it
-  store/                     documents.ts (library), prefs.ts (layout)
-  theme/                     Colors, spacing, radius, typography
-  types/                     DocumentRecord, Page
-plugins/withReleaseSigning.js  Wires the Play upload key into release builds
-scripts/                     dev.ps1, build-release.ps1, env.ps1
+  components/              UI kit (ui.tsx), viewer, page grid, crop, thumbnails
+  features/                capture.ts, documents.ts (open, export, share), tools.ts (registry)
+  lib/                     Logic without UI. pdfEdit, officeWrite, textLayout and format
+                           have no React Native imports, so scripts/ can test them in Node
+  store/                   library, prefs, ui (progress panel, messages)
+  theme/                   Palettes, type styles, createStyles()
+modules/doc-kit/           Native Android module (Kotlin) and its typed wrapper
+viewer/                    Source of assets/viewer/viewer.html
+plugins/                   Config plugins: release signing, Gradle and NDK settings
 ```
 
-`@/` is an alias for `src/`.
+## Page clean-up
 
-## Data and storage
+`PageEnhancer.kt` does crop and rotation in one perspective warp, then corrects lighting:
 
-- `DocumentRecord { id, title, pages[], createdAt, updatedAt }`;
-  `Page { id, uri, width, height, createdAt }`.
-- Page images live in `<documentDirectory>/pages/`. Deleting a page or
-  document deletes its files.
-- The library is persisted under AsyncStorage key `documents`
-  (schema `version: 1`). Bump the version and add a `migrate` function
-  whenever the stored shape changes.
-- Every exported/tool PDF is written to its own folder under
-  `<cacheDirectory>/exports/` (unique path, readable file name). The folder is
-  cleared on each app start, so temporary PDFs never pile up.
+1. A small copy of the page is closed (ink disappears) to show how light falls on the paper.
+2. Areas whose colour doesn't match the paper are pictures, not shadows. They are bridged
+   from the paper around them, so pictures keep their colours.
+3. Light may only fall off gradually: soft shadows are followed exactly, sudden drops are
+   treated as print. Every pixel is then divided by the resulting light map.
+4. Each look applies its own tone curve, colour strength and sharpening.
 
-## Flows
+The untouched photo is always kept (`Page.sourceUri`). Edits are stored as values and
+rendered again from the photo, so nothing is lost by editing twice.
 
-**Scan.** `useScanToDocument` â†’ `scanPages()` opens the native scanner, copies the
-images into app storage, `createDocument()` stores them, and the app navigates to
-the document screen.
+## The document viewer
 
-**PDF tools.** Each tool takes a `PdfSource` (a library document or a picked PDF).
-`SourcePicker` handles that first step for single-file tools; Merge uses
-`SourceList` in multi-select mode. `sourceToPdf()` renders library documents to PDF
-on demand. Results are shown with `ResultSuccess`, and saved or shared through
-`savePdfWithAd` / `sharePdfWithAd`.
+`npm run build:viewer` bundles `viewer/` into one HTML file with open fonts that match the
+widths of Calibri, Arial, Times New Roman and Cambria. React Native sends the file in base64
+pieces and gets events back.
 
-**Compress.** Library documents: page images are downscaled and re-encoded, then
-rebuilt into a PDF. Imported PDFs: pages are rasterized at a fixed pixel width,
-then re-encoded the same way (text stops being selectable). If the result isn't
-smaller, the original is kept.
+Documents from strangers are untrusted input. The page's Content-Security-Policy allows only
+its own script (by hash) and no connections, so a document can neither run code nor phone
+home. Links open outside the app after a confirmation.
 
-**Save.** The first save asks the user to pick a folder (Storage Access Framework);
-it's remembered. If access is later revoked, the user is asked again automatically.
+PDFs use the same page for scrolling and zoom, but each page is a picture drawn by Android
+when it comes near the screen and dropped when it is far away.
 
-**Ads.** On start-up `startAds()` gathers consent (UMP), initializes the SDK only
-if ads may be requested, and preloads an interstitial. `showInterstitialIfReady()`
-shows it only if already loaded and at least 90 s passed since the last one;
-otherwise it returns immediately, so saving/sharing never waits on the network.
-The banner takes no space until an ad has loaded. Debug builds always use test IDs.
+## Data
 
-**Safe area.** `AppShell` in `app/_layout.tsx` pads the bottom once (for the
-system navigation bar) and places the banner above it. Screens see a bottom inset
-of 0, so they don't add their own bottom padding.
+- `library.json` in the app's private folder holds all documents. It is written aside and
+  swapped in, so a crash can't leave half a file. AsyncStorage is not used: Android can't
+  read back rows above 2 MB. Libraries from version 1 are migrated on first start.
+- `pages/` photos and finished pages, plus `<page>-text.json`; `files/` imported and created
+  files; `covers/` first pages.
+- `cache/work/` exports and previews, emptied on every start.
+- Changing the stored shape means raising `version` in `src/store/library.ts` and extending
+  `migrate`.
 
-## Adding a PDF tool
+## Limits worth knowing
 
-1. Put the PDF logic in `src/lib/pdf.ts` (or a new `src/lib/` file).
-2. Add `app/<tool>.tsx`: `SourcePicker` â†’ options â†’ `ResultSuccess` with
-   `savePdfWithAd` / `sharePdfWithAd`.
-3. Register the screen title in `app/_layout.tsx` and add a tile in
-   `src/features/tools.ts`.
-4. `npm run typecheck`, then test on the emulator.
+- Text recognition reads printed Latin script. ML Kit has no Arabic or Urdu model.
+- Old `.doc` and `.ppt` files show their text only, not their layout.
+- The invisible text in searchable PDFs uses a built-in font that covers Western European
+  letters; others are left out of the text layer (the picture is always complete).
+- Compress re-encodes RGB photos inside a PDF. Text, vector art and CMYK images are not touched.
 
-New native packages need `npm run dev:rebuild` before they work.
+## Adding a tool
+
+1. Put the logic in `src/lib/pdfEdit.ts` and a test in `scripts/check-documents.mts`.
+2. Add an entry to `src/features/tools.ts`.
+3. Add its options, `check` and `execute` case in `app/tool/[id].tsx`.
+4. `npm run check`.

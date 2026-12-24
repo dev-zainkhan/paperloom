@@ -27,6 +27,12 @@
       "problemMatcher": "$tsc"
     },
     {
+      "label": "Check (types + document tests)",
+      "type": "npm",
+      "script": "check",
+      "problemMatcher": "$tsc"
+    },
+    {
       "label": "Build release AAB",
       "type": "npm",
       "script": "build:aab",

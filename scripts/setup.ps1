@@ -13,7 +13,7 @@ Assert-Command node 'Install Node.js LTS from https://nodejs.org'
 Assert-Command git 'Install Git from https://git-scm.com'
 
 function Install-PortableJdk {
-  $cache = Join-Path (Get-Location) '.build-cache'
+  $cache = $buildCache  # Set by env.ps1, which looks for the JDK in the same place.
   $zip = Join-Path $cache 'tmp\jdk-17.zip'
   $unpacked = Join-Path $cache 'tmp\jdk-17'
   New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null

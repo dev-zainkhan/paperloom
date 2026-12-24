@@ -2,20 +2,54 @@
 # Dot-source it:  . .\scripts\env.ps1
 #
 # Everything the build downloads or generates (Gradle cache, temp files, npm cache,
-# portable JDK) goes into .build-cache\ inside the project, never onto drive C:.
+# portable JDK) goes into .build-cache\, never onto drive C:.
 #
 # The Android NDK (needed for this app's C++ modules) fails with hundreds of
 # "undefined symbol" linker errors when any path it touches contains a space, so:
-#   - the project folder itself must not contain spaces,
+#   - if the project folder has a space (e.g. "D:\pdf scanner"), native builds run in a
+#     synced copy at <drive>:\paperloom-build. You keep working in the original folder.
 #   - an SDK under a path with spaces (e.g. C:\Users\Zain Khan\...) is reached through
 #     a space-free link in .build-cache\ (a link takes no disk space).
 
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-if ($projectRoot -match '\s') {
-  throw "The project folder has a space in its path: '$projectRoot'. Move or clone it to a folder without spaces, e.g. D:\scanova, then delete the node_modules and android folders and run npm run setup again."
+$buildRoot = $projectRoot
+if ($projectRoot -match '\s') { $buildRoot = Join-Path (Split-Path $projectRoot -Qualifier) '\paperloom-build' }
+$env:RELEASE_SIGNING_DIR = $projectRoot
+
+# The copy is only ever created by this script; never sync over a folder of yours.
+if ($buildRoot -ne $projectRoot) {
+  $marker = Join-Path $buildRoot '.paperloom-build-copy'
+  if ((Test-Path -LiteralPath $buildRoot) -and -not (Test-Path -LiteralPath $marker)) {
+    throw "$buildRoot already exists and wasn't created by this script. Rename it, or move the project to a folder without spaces."
+  }
+  New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
+  Set-Content -LiteralPath $marker -Encoding ascii -Value 'Generated copy used for native builds. Safe to delete. Edit the original project instead.'
 }
 
-$buildCache = Join-Path $projectRoot '.build-cache'
+# Copies changed files into $buildRoot. Build outputs there are kept, so later builds are quick.
+function Sync-BuildCopy {
+  if ($buildRoot -eq $projectRoot) { return }
+  Write-Host "Syncing the project to $buildRoot ..."
+
+  $quiet = '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:1', '/W:1', '/MT:8'
+  $skip = '.git', '.build-cache', '.expo', '.claude', 'android', 'keys', 'node_modules', 'modules\doc-kit\android\build'
+  $skipDirs = $skip | ForEach-Object { Join-Path $projectRoot $_; Join-Path $buildRoot $_ }
+  robocopy $projectRoot $buildRoot /MIR @quiet /XD @skipDirs /XF 'signing.properties' '.paperloom-build-copy' | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Could not copy the project to $buildRoot (robocopy $LASTEXITCODE)." }
+
+  # node_modules holds build outputs too: only wipe extras when the lockfile changed.
+  $lock = (Get-FileHash -LiteralPath (Join-Path $projectRoot 'package-lock.json')).Hash
+  $stamp = Join-Path $buildRoot '.build-cache\lock-hash'
+  $same = (Test-Path -LiteralPath $stamp) -and ((Get-Content -LiteralPath $stamp) -eq $lock)
+  $mode = if ($same) { '/E' } else { '/MIR' }
+  robocopy (Join-Path $projectRoot 'node_modules') (Join-Path $buildRoot 'node_modules') $mode @quiet | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Could not copy node_modules (robocopy $LASTEXITCODE)." }
+  New-Item -ItemType Directory -Force -Path (Split-Path $stamp) | Out-Null
+  Set-Content -LiteralPath $stamp -Encoding ascii -Value $lock
+  $global:LASTEXITCODE = 0
+}
+
+$buildCache = Join-Path $buildRoot '.build-cache'
 foreach ($dir in 'gradle', 'tmp', 'npm') {
   New-Item -ItemType Directory -Force -Path (Join-Path $buildCache $dir) | Out-Null
 }
@@ -47,7 +81,7 @@ $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 
 # Android Studio may write its own (space-containing) SDK path here, which would win over ANDROID_HOME.
-$localProps = Join-Path $projectRoot 'android\local.properties'
+$localProps = Join-Path $buildRoot 'android\local.properties'
 if (Test-Path -LiteralPath $localProps) {
   Set-Content -LiteralPath $localProps -Encoding ascii -Value ('sdk.dir=' + ($sdk -replace '\\', '\\'))
 }

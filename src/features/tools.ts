@@ -1,56 +1,43 @@
-import type { Ionicons } from '@expo/vector-icons';
-import type { Href } from 'expo-router';
-import { colors } from '@/theme';
+import type { IconName } from '@/components/ui';
+import { KIND_COLOR } from '@/theme';
+import type { DocKind } from '@/types';
 
-export interface ToolDef {
-  key: string;
-  label: string;
-  description: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  tint: string;
-  iconColor: string;
-  route: Href;
+export type ToolId =
+  | 'merge' | 'split' | 'organize' | 'compress' | 'numbers' | 'watermark'
+  | 'sign' | 'lock' | 'unlock'
+  | 'to-pdf' | 'to-images' | 'to-word';
+
+export interface Tool {
+  id: ToolId;
+  title: string;
+  /** What you get, in a few words. */
+  detail: string;
+  icon: IconName;
+  color: string;
+  /** Library documents this tool can start from. */
+  accepts: DocKind[];
+  multiple?: boolean;
 }
 
-/**
- * PDF tiles on the Tools tab. To add a tool: create its screen under app/,
- * then add an entry here.
- */
-export const PDF_TOOLS: ToolDef[] = [
-  {
-    key: 'merge',
-    label: 'Merge PDFs',
-    description: 'Combine scans and files into one PDF.',
-    icon: 'git-merge-outline',
-    tint: colors.tintTeal,
-    iconColor: colors.primary,
-    route: '/merge',
-  },
-  {
-    key: 'split',
-    label: 'Split PDF',
-    description: 'Cut a file into parts, or one page each.',
-    icon: 'cut-outline',
-    tint: colors.tintOrange,
-    iconColor: colors.warning,
-    route: '/split',
-  },
-  {
-    key: 'compress',
-    label: 'Compress',
-    description: 'Make a PDF smaller to share.',
-    icon: 'archive-outline',
-    tint: colors.tintGreen,
-    iconColor: colors.success,
-    route: '/compress',
-  },
-  {
-    key: 'lock',
-    label: 'Lock PDF',
-    description: 'Password-protect a PDF on this device.',
-    icon: 'lock-closed-outline',
-    tint: colors.tintPurple,
-    iconColor: colors.purple,
-    route: '/lock',
-  },
+const PDF_LIKE: DocKind[] = ['pdf', 'scan'];
+
+export const TOOLS: Record<ToolId, Tool> = {
+  merge: { id: 'merge', title: 'Merge', detail: 'Several files into one PDF', icon: 'git-merge', color: KIND_COLOR.pdf, accepts: PDF_LIKE, multiple: true },
+  split: { id: 'split', title: 'Split', detail: 'Take out pages or cut into parts', icon: 'cut', color: KIND_COLOR.pdf, accepts: PDF_LIKE },
+  organize: { id: 'organize', title: 'Organise pages', detail: 'Reorder, rotate or delete', icon: 'grid', color: KIND_COLOR.pdf, accepts: ['pdf'] },
+  compress: { id: 'compress', title: 'Compress', detail: 'Smaller file, text stays sharp', icon: 'contract', color: KIND_COLOR.pdf, accepts: PDF_LIKE },
+  numbers: { id: 'numbers', title: 'Page numbers', detail: 'At the bottom of every page', icon: 'list', color: KIND_COLOR.pdf, accepts: PDF_LIKE },
+  watermark: { id: 'watermark', title: 'Watermark', detail: 'Your own text across each page', icon: 'text', color: KIND_COLOR.pdf, accepts: PDF_LIKE },
+  sign: { id: 'sign', title: 'Sign', detail: 'Draw your signature and place it', icon: 'pencil', color: KIND_COLOR.text, accepts: PDF_LIKE },
+  lock: { id: 'lock', title: 'Add password', detail: 'Only people who know it can open', icon: 'lock-closed', color: KIND_COLOR.text, accepts: PDF_LIKE },
+  unlock: { id: 'unlock', title: 'Remove password', detail: 'When you know the password', icon: 'lock-open', color: KIND_COLOR.text, accepts: ['pdf'] },
+  'to-pdf': { id: 'to-pdf', title: 'Office to PDF', detail: 'Word, PowerPoint or Excel', icon: 'document-text', color: KIND_COLOR.word, accepts: ['word', 'slides', 'sheet', 'text'] },
+  'to-word': { id: 'to-word', title: 'PDF to Word', detail: 'Editable text from any PDF or scan', icon: 'create', color: KIND_COLOR.word, accepts: PDF_LIKE },
+  'to-images': { id: 'to-images', title: 'PDF to pictures', detail: 'Every page as a JPG', icon: 'images', color: KIND_COLOR.image, accepts: PDF_LIKE },
+};
+
+export const TOOL_GROUPS: { title: string; tools: ToolId[] }[] = [
+  { title: 'Work on a PDF', tools: ['merge', 'split', 'organize', 'compress', 'numbers', 'watermark'] },
+  { title: 'Sign and protect', tools: ['sign', 'lock', 'unlock'] },
+  { title: 'Convert', tools: ['to-pdf', 'to-word', 'to-images'] },
 ];

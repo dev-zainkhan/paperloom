@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.dockit'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.dockit"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Camera UI with edge detection and shadow/stain removal. Delivered by Google Play services.
+  implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
+  // Latin-script text recognition. The model ships inside the app, so it works offline from first launch.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+  implementation 'androidx.exifinterface:exifinterface:1.4.1'
+}

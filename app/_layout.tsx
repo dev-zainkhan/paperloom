@@ -1,62 +1,55 @@
-import { useEffect, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import {
-  SafeAreaInsetsContext,
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
-import { AdBanner } from '@/components/AdBanner';
-import { startAds } from '@/lib/ads';
-import { clearExports } from '@/lib/files';
-import { colors, font } from '@/theme';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Overlays } from '@/components/Overlays';
+import { clearWork } from '@/lib/files';
+import { useLibrary } from '@/store/library';
+import { useTheme } from '@/theme';
 
-/**
- * Keeps the ad banner pinned above the system navigation bar. Screens inside see
- * a bottom inset of 0 because this shell already pads for it.
- */
-function AppShell({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={{ flex: 1, paddingBottom: insets.bottom, backgroundColor: colors.bg }}>
-      <SafeAreaInsetsContext.Provider value={{ ...insets, bottom: 0 }}>
-        {children}
-      </SafeAreaInsetsContext.Provider>
-      <AdBanner />
-    </View>
-  );
-}
+SplashScreen.preventAutoHideAsync().catch(() => {});
+// Before any screen can write there: yesterday's exports and previews.
+clearWork();
 
 export default function RootLayout() {
+  const { c, dark } = useTheme();
+
+  // The splash stays until icons and documents are there, so nothing pops in.
+  const [icons, iconError] = useFonts(Ionicons.font);
+  const [library, setLibrary] = useState(useLibrary.persist.hasHydrated());
   useEffect(() => {
-    clearExports();
-    startAds();
+    // A failed load (for example, a full disk) must not leave people on the splash screen.
+    const fallback = setTimeout(() => setLibrary(true), 5000);
+    const stop = useLibrary.persist.onFinishHydration(() => setLibrary(true));
+    return () => {
+      clearTimeout(fallback);
+      stop();
+    };
   }, []);
+  const ready = library && (icons || !!iconError);
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(c.bg).catch(() => {});
+  }, [c.bg]);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaProvider>
-        <StatusBar style="dark" />
-        <AppShell>
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: colors.bg },
-              headerTitleStyle: { color: colors.text, fontFamily: font.serif, fontWeight: '700' },
-              headerTintColor: colors.primary,
-              headerShadowVisible: false,
-              contentStyle: { backgroundColor: colors.bg },
-            }}
-          >
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="document/[id]" options={{ title: '' }} />
-            <Stack.Screen name="merge" options={{ title: 'Merge PDFs' }} />
-            <Stack.Screen name="split" options={{ title: 'Split PDF' }} />
-            <Stack.Screen name="compress" options={{ title: 'Compress PDF' }} />
-            <Stack.Screen name="lock" options={{ title: 'Lock PDF' }} />
-          </Stack>
-        </AppShell>
+        <StatusBar style={dark ? 'light' : 'dark'} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'slide_from_right', animationDuration: 220 }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="page/[id]" options={{ animation: 'fade' }} />
+          <Stack.Screen name="incoming" options={{ animation: 'none' }} />
+        </Stack>
+        <Overlays />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

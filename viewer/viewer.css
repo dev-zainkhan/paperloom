@@ -1,0 +1,54 @@
+:root { --back: #e9ebef; --page: #ffffff; --ink: #17191e; --dim: #626873; --line: #d9dce3; --head: #f4f5f8; --mark: #ffc531; }
+:root.dark { --back: #0c0d10; --page: #1a1c21; --ink: #eceef2; --dim: #9aa1ad; --line: #30343c; --head: #22252b; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: var(--back); -webkit-text-size-adjust: 100%; overflow-y: scroll; }
+body { margin: 0; color: var(--ink); font: 16px/1.55 Arial, sans-serif; }
+#root { min-height: 100vh; padding-bottom: 96px; }
+::highlight(hit) { background: #ffe28a; color: #17191e; }
+::highlight(hit-now) { background: #ff9d1c; color: #17191e; }
+
+.note { margin: 12px 12px 0; padding: 10px 14px; border-radius: 10px; background: var(--page); color: var(--dim); font-size: 13px; line-height: 1.4; }
+.plain { margin: 12px; padding: 20px 18px; border-radius: 10px; background: var(--page); color: var(--ink); overflow-wrap: anywhere; }
+.plain p { margin: 0 0 4px; white-space: pre-wrap; }
+.plain h3 { margin: 0 0 8px; font-size: 13px; color: var(--dim); }
+
+/* Word */
+#root.docx .docx-wrapper { background: none; padding: 8px 0; display: flex; flex-flow: column; align-items: center; gap: 12px; }
+#root.docx .docx-wrapper > section.docx { box-shadow: 0 1px 4px rgb(0 0 0 / 0.18); margin: 0; background: #fff; color: #000; }
+#root.docx.reading .docx-wrapper { padding: 0; gap: 0; display: block; }
+#root.docx.reading .docx-wrapper > section.docx {
+  width: auto !important; min-height: 0 !important; height: auto !important; padding: 16px 18px !important;
+  box-shadow: none; overflow-wrap: anywhere; column-count: 1 !important;
+}
+#root.docx.reading .docx-wrapper header, #root.docx.reading .docx-wrapper footer { display: none; }
+#root.docx.reading .docx-wrapper p { text-indent: 0 !important; margin-left: 0 !important; margin-right: 0 !important; }
+#root.docx.reading .docx-wrapper img, #root.docx.reading .docx-wrapper svg { max-width: 100% !important; height: auto !important; }
+/* Pictures sit in boxes of fixed size. */
+#root.docx.reading .docx-wrapper div { max-width: 100% !important; height: auto !important; }
+#root.docx.reading .docx-wrapper table { display: block; max-width: 100%; overflow-x: auto; }
+
+/* PowerPoint */
+.slides { padding: 8px 0; }
+
+/* PDF */
+.pdf { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
+.pdf-page { width: 100%; background: #fff; overflow: hidden; }
+.pdf-page img { display: block; width: 100%; height: 100%; }
+
+/* Spreadsheets */
+#root.sheet, #root.csv { padding: 0; height: 100vh; display: flex; flex-direction: column; background: var(--page); }
+.sheet-stage { flex: 1; overflow: auto; }
+.sheet table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 0; min-width: 0; font-size: 13px; line-height: 1.35; }
+.sheet col.corner { width: 44px; }
+.sheet td, .sheet th { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 5px 7px; }
+.sheet td { background: var(--page); color: var(--ink); vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; overflow-wrap: break-word; }
+.sheet td.filled { color: #17191e; }
+.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet th { background: var(--head); color: var(--dim); font-weight: 400; font-size: 12px; text-align: center; position: sticky; z-index: 1; }
+.sheet thead th { top: 0; z-index: 2; }
+.sheet tbody th { left: 0; }
+.sheet thead th.corner { left: 0; z-index: 3; }
+.sheet-more, .sheet-empty { padding: 24px; color: var(--dim); font-size: 14px; }
+.sheet-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px; background: var(--head); border-top: 1px solid var(--line); }
+.sheet-tabs button { flex: none; border: 0; background: none; color: var(--dim); font: inherit; font-size: 14px; padding: 9px 14px; border-radius: 8px; }
+.sheet-tabs button.on { background: var(--page); color: var(--ink); font-weight: 700; }

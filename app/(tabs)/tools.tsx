@@ -1,102 +1,53 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { PDF_TOOLS } from '@/features/tools';
-import { useScanToDocument } from '@/hooks/useScanToDocument';
-import { PaperCard, Screen, ScreenHeader } from '@/components/ui';
-import { colors, radius, spacing, type } from '@/theme';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TOOL_GROUPS, TOOLS } from '@/features/tools';
+import { createStyles, font, radius, space } from '@/theme';
 
-export default function ToolsScreen() {
+const GAP = 10;
+
+export default function Tools() {
+  const s = useStyles();
   const router = useRouter();
-  const { scan, scanning } = useScanToDocument();
-
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const columns = Math.max(2, Math.floor(width / 200));
+  const tileWidth = Math.floor((width - space.lg * 2 - GAP * (columns - 1)) / columns);
   return (
-    <Screen>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <ScreenHeader title="Tools" subtitle="Everything you can do with your documents" />
-
-        <View style={styles.pad}>
-          <Pressable
-            onPress={scan}
-            disabled={scanning}
-            accessibilityRole="button"
-            style={({ pressed }) => (pressed || scanning) && styles.pressed}
-          >
-            <PaperCard style={styles.hero}>
-              <View style={[styles.heroIcon, { backgroundColor: colors.tintTeal }]}>
-                <Ionicons name="scan-outline" size={26} color={colors.primary} />
-              </View>
-              <View style={styles.heroText}>
-                <Text style={styles.heroTitle}>Scan Document</Text>
-                <Text style={styles.heroDesc}>Camera, auto edges, and multi-page capture.</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </PaperCard>
-          </Pressable>
+    <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 48 }}>
+      <Text style={s.title} accessibilityRole="header">Tools</Text>
+      {TOOL_GROUPS.map((group) => (
+        <View key={group.title} style={s.group}>
+          <Text style={s.groupTitle} accessibilityRole="header">{group.title}</Text>
+          <View style={s.grid}>
+            {group.tools.map((id) => {
+              const tool = TOOLS[id];
+              return (
+                <Pressable key={id} accessibilityRole="button" onPress={() => router.push(`/tool/${id}`)} style={({ pressed }) => [s.tile, { width: tileWidth }, pressed && s.pressed]}>
+                  <View style={[s.icon, { backgroundColor: tool.color }]}>
+                    <Ionicons name={tool.icon} size={20} color="#FFFFFF" />
+                  </View>
+                  <Text style={s.name}>{tool.title}</Text>
+                  <Text style={s.detail}>{tool.detail}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-
-        <Text style={styles.section}>PDF tools</Text>
-        <View style={styles.grid}>
-          {PDF_TOOLS.map((tool) => (
-            <Pressable
-              key={tool.key}
-              onPress={() => router.push(tool.route)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
-            >
-              <PaperCard style={styles.tileCard}>
-                <View style={[styles.tileIcon, { backgroundColor: tool.tint }]}>
-                  <Ionicons name={tool.icon} size={24} color={tool.iconColor} />
-                </View>
-                <Text style={styles.tileLabel}>{tool.label}</Text>
-                <Text style={styles.tileDesc} numberOfLines={2}>{tool.description}</Text>
-              </PaperCard>
-            </Pressable>
-          ))}
-        </View>
-      </ScrollView>
-    </Screen>
+      ))}
+    </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  scroll: { flex: 1 },
-  content: { paddingBottom: spacing.xl },
-  pad: { paddingHorizontal: spacing.lg, marginBottom: spacing.lg },
-  pressed: { opacity: 0.72 },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  heroIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroText: { flex: 1 },
-  heroTitle: { ...type.title, fontSize: 18 },
-  heroDesc: { ...type.caption, marginTop: 2 },
-  section: {
-    ...type.section,
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  tile: { flexBasis: '47%', flexGrow: 1, maxWidth: '48%' },
-  tileCard: { flex: 1 },
-  tileIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-  },
-  tileLabel: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 4 },
-  tileDesc: { fontSize: 12, color: colors.textMuted, lineHeight: 16 },
-});
+const useStyles = createStyles((c) => ({
+  title: { ...font.hero, fontSize: 27, color: c.ink, paddingHorizontal: space.lg, minHeight: 48, textAlignVertical: 'center' },
+  group: { paddingHorizontal: space.lg, marginBottom: 24 },
+  groupTitle: { ...font.heading, color: c.dim, marginBottom: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  tile: { padding: 14, borderRadius: radius.lg, backgroundColor: c.surface },
+  pressed: { backgroundColor: c.sunken },
+  icon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginBottom: 11 },
+  name: { ...font.strong, color: c.ink },
+  detail: { ...font.small, color: c.dim, marginTop: 3 },
+}));

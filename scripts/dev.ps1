@@ -8,8 +8,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..'))
 . (Join-Path $PSScriptRoot 'env.ps1')
+Set-Location $projectRoot
 
 $package = 'com.zainkhan.pdfimagesscanner'
 # Local development needs no Expo servers; skipping their version checks avoids hangs on slow networks.
@@ -39,10 +39,21 @@ if (-not (Test-DeviceOnline)) {
 
 $installed = [bool](adb shell pm list packages $package | Select-String $package)
 if ($Rebuild -or -not $installed) {
-  # Compiles the native app, installs it, and starts Metro (first build takes several minutes).
-  npx expo run:android
+  # Compile and install the native app (the first build takes several minutes).
+  Sync-BuildCopy
+  Push-Location $buildRoot
+  try {
+    npx expo prebuild --platform android --no-install
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    $abi = (adb shell getprop ro.product.cpu.abi).Trim()
+    Set-Location android
+    .\gradlew.bat installDebug "-PreactNativeArchitectures=$abi"
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  }
+  finally {
+    Pop-Location
+  }
 }
-else {
-  # Native app already installed: just start Metro and open the app with live reload.
-  npx expo start --dev-client --android
-}
+# Start Metro here and open the app with live reload. The link is given explicitly because
+# Expo would otherwise take it from an android\ folder left over from an older build.
+npx expo start --dev-client --android --scheme 'exp+paperloom'

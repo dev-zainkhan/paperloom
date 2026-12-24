@@ -15,7 +15,10 @@ const MARKER = 'signing.properties';
 const LOAD_PROPERTIES = `
 // Play upload key (see plugins/withReleaseSigning.js)
 def releaseSigning = new Properties()
-def releaseSigningFile = new File(rootDir, '../signing.properties')
+// RELEASE_SIGNING_DIR is set by scripts/env.ps1 when the app is built from a copy of
+// the project, so the key itself never leaves the original folder.
+def releaseSigningDir = System.getenv('RELEASE_SIGNING_DIR') ? new File(System.getenv('RELEASE_SIGNING_DIR')) : new File(rootDir, '..')
+def releaseSigningFile = new File(releaseSigningDir, 'signing.properties')
 if (releaseSigningFile.exists()) {
     releaseSigningFile.withInputStream { releaseSigning.load(it) }
 }
@@ -25,7 +28,7 @@ const RELEASE_SIGNING = `
         release {
             if (releaseSigningFile.exists()) {
                 def keystore = new File(releaseSigning['storeFile'])
-                storeFile keystore.isAbsolute() ? keystore : new File(rootDir, '../' + releaseSigning['storeFile'])
+                storeFile keystore.isAbsolute() ? keystore : new File(releaseSigningDir, releaseSigning['storeFile'])
                 storePassword releaseSigning['storePassword']
                 keyAlias releaseSigning['keyAlias']
                 keyPassword releaseSigning['keyPassword']
