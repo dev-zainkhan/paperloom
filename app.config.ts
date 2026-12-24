@@ -36,7 +36,7 @@ const config: ExpoConfig = {
   slug: 'paperloom',
   scheme: 'paperloom',
   // Bump `version` for every store release, and `android.versionCode` for every upload.
-  version: '2.0.0',
+  version: '2.1.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -44,7 +44,7 @@ const config: ExpoConfig = {
   android: {
     // The store identity. It must never change, or existing users stop getting updates.
     package: 'com.zainkhan.pdfimagesscanner',
-    versionCode: 11,
+    versionCode: 12,
     adaptiveIcon: {
       backgroundColor: INK,
       foregroundImage: './assets/android-icon-foreground.png',

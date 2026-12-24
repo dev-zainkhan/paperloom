@@ -44,7 +44,7 @@ export default function Home() {
         <View style={s.quick}>
           <Quick icon="folder-open" color={KIND_COLOR.word} label="Open file" onPress={openFromPhone} />
           <Quick icon="images" color={KIND_COLOR.image} label="From photos" onPress={startFromPhotos} />
-          <Quick icon="git-merge" color={KIND_COLOR.pdf} label="Merge" onPress={() => router.push('/tool/merge')} />
+          <Quick icon="card" color={KIND_COLOR.pdf} label="ID card" onPress={() => router.push('/tool/id-card')} />
           <Quick icon="pencil" color={KIND_COLOR.sheet} label="Sign" onPress={() => router.push('/tool/sign')} />
         </View>
 

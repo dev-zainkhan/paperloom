@@ -92,6 +92,81 @@ export function toParagraphs(blocks: TextBlock[]): WordParagraph[] {
   return parts.filter((p) => p.text).map(({ text, ...p }) => ('heading' in p && p.heading ? { text, heading: p.heading } : { text }));
 }
 
+interface Column {
+  left: number;
+  right: number;
+}
+
+const shared = (a: TextLine, c: Column) => Math.min(a.x + a.w, c.right) - Math.max(a.x, c.left);
+
+/** Lines side by side form a row. */
+function groupRows(lines: TextLine[]): TextLine[][] {
+  const rows: TextLine[][] = [];
+  for (const line of [...lines].sort((a, b) => a.y + a.h / 2 - b.y - b.h / 2)) {
+    const row = rows.find((r) => {
+      const gap = (other: TextLine) => Math.max(other.x - line.x - line.w, line.x - other.x - other.w);
+      const nearest = r.reduce((best, other) => (gap(other) < gap(best) ? other : best));
+      return sameRow(nearest, line);
+    });
+    if (row) row.push(line);
+    else rows.push([line]);
+  }
+  return rows.map((r) => r.sort((a, b) => a.x - b.x));
+}
+
+/**
+ * A page scanned slightly askew puts the end of a row lower than its start. Tries small
+ * angles and keeps the one that lines the cells up best.
+ */
+function straightRows(lines: TextLine[]): TextLine[][] {
+  let best = { rows: groupRows(lines), unevenness: Infinity };
+  for (const tilt of [0, ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => [n * 0.005, n * -0.005])]) {
+    const rows = groupRows(lines.map((l) => ({ ...l, y: l.y - l.x * tilt })));
+    const unevenness = rows.reduce((sum, r) => sum + r.reduce((s, l, i) => s + (i ? Math.abs(l.y + l.h / 2 - r[i - 1].y - r[i - 1].h / 2) : 0), 0), 0);
+    if (rows.length < best.rows.length || (rows.length === best.rows.length && unevenness < best.unevenness - 0.002)) best = { rows, unevenness };
+  }
+  return best.rows;
+}
+
+/** Where the columns of a page are, worked out from the rows that have several cells. */
+function findColumns(rows: TextLine[][]): Column[] {
+  const cells = rows.filter((r) => r.length > 1).flatMap((row) => row.map((line) => ({ line, row })));
+  let columns: (Column & { rows: Set<TextLine[]> })[] = [];
+  // Narrow cells first: they show the columns. Wide ones may be headings above several.
+  for (const { line, row } of cells.sort((a, b) => a.line.w - b.line.w)) {
+    const under = columns.filter((c) => shared(line, c) > 0);
+    const oneColumn = under.every((c, i) => !c.rows.has(row) && under.slice(i + 1).every((d) => ![...c.rows].some((r) => d.rows.has(r))));
+    if (!oneColumn) continue;
+    columns = columns.filter((c) => !under.includes(c));
+    columns.push({
+      left: Math.min(line.x, ...under.map((c) => c.left)),
+      right: Math.max(line.x + line.w, ...under.map((c) => c.right)),
+      rows: new Set([row, ...under.flatMap((c) => [...c.rows])]),
+    });
+  }
+  return columns.sort((a, b) => a.left - b.left).map(({ left, right }) => ({ left, right }));
+}
+
+/** Lays the recognized text of a page out in rows and columns, for a spreadsheet. */
+export function toTable(blocks: TextBlock[]): string[][] {
+  const rows = straightRows(blocks.flatMap((b) => b.lines).filter((l) => l.text.trim()));
+  const columns = findColumns(rows);
+  const columnOf = (line: TextLine) => {
+    // By its left edge, so a heading over several columns starts in the first of them.
+    const distance = (c: Column) => Math.max(c.left - line.x, line.x - c.right, 0);
+    return columns.reduce((best, c, i) => (distance(c) < distance(columns[best]) ? i : best), 0);
+  };
+  return rows.map((row) => {
+    const out: string[] = [];
+    for (const line of row) {
+      const at = columnOf(line);
+      while (out.length <= at) out.push('');
+      out[at] = out[at] ? `${out[at]} ${line.text.trim()}` : line.text.trim();
+    }
+    return out;
+  });
+}
+
 export function toPlainText(blocks: TextBlock[]): string {
   return toParagraphs(blocks).map((p) => p.text).join('\n\n');
 }

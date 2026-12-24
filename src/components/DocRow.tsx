@@ -9,7 +9,7 @@ import { DocThumb } from './DocThumb';
 import { IconButton } from './ui';
 
 export function docDetail(doc: Doc): string {
-  if (doc.kind === 'scan') return `Scan, ${plural(doc.pages.length, 'page')}`;
+  if (doc.kind === 'scan') return doc.layout === 'card' ? 'ID card' : `Scan, ${plural(doc.pages.length, 'page')}`;
   const pages = doc.pageCount ? `, ${plural(doc.pageCount, 'page')}` : '';
   return `${KIND_LABEL[doc.kind]}${pages}, ${formatBytes(doc.size)}`;
 }

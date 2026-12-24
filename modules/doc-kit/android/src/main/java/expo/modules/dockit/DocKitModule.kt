@@ -239,6 +239,25 @@ class DocKitModule : Module() {
       true
     }
 
+    /** Puts files into one zip. The keys are the names inside it. */
+    AsyncFunction("pack") { files: Map<String, String>, target: String ->
+      try {
+        Archive.pack(files.mapValues { fileOf(it.value) }, fileOf(target))
+      } catch (e: java.io.IOException) {
+        throw CodedException("ERR_PACK", "The file could not be written. Is the phone's storage full?", e)
+      }
+    }
+
+    AsyncFunction("unpack") { source: String, targetDir: String ->
+      try {
+        Archive.unpack(fileOf(source), fileOf(targetDir))
+      } catch (e: java.util.zip.ZipException) {
+        throw CodedException("ERR_UNPACK", "This backup is damaged and cannot be read.", e)
+      } catch (e: java.io.IOException) {
+        throw CodedException("ERR_UNPACK", "This backup could not be unpacked. It may be incomplete, or the phone's storage is full.", e)
+      }
+    }
+
     /** Writes a file into a document the user created with the system picker (older Android). */
     AsyncFunction("copyToContentUri") { uri: String, target: String ->
       context.contentResolver.openOutputStream(Uri.parse(target))!!.use { out ->

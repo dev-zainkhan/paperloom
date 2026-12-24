@@ -5,11 +5,11 @@ import { router } from 'expo-router';
 import { formatBytes } from '@/lib/format';
 import { importFile, isImage } from '@/lib/importer';
 import { OPENABLE_MIMES, typeOf } from '@/lib/kinds';
-import { buildDocx, buildPptx, type WordPage } from '@/lib/officeWrite';
+import { buildDocx, buildPptx, buildXlsx, type WordPage } from '@/lib/officeWrite';
 import { recognizePage, readPageText } from '@/lib/pages';
-import { imagesToPdf } from '@/lib/pdfEdit';
+import { cardsToPdf, imagesToPdf } from '@/lib/pdfEdit';
 import { openInOtherApp, saveFiles, shareFiles, withName, writeOut, type OutFile } from '@/lib/share';
-import { toParagraphs, toPlainText } from '@/lib/textLayout';
+import { toParagraphs, toPlainText, toTable } from '@/lib/textLayout';
 import { useLibrary } from '@/store/library';
 import { usePrefs } from '@/store/prefs';
 import { runTask, showToast, type Report } from '@/store/ui';
@@ -108,10 +108,10 @@ export async function scanToPdf(doc: ScanDoc, report?: Report): Promise<Uint8Arr
   for (const page of doc.pages) {
     pages.push({ ...(await pageBytes(page)), lines: text.get(page.id)?.flatMap((b) => b.lines) });
   }
-  return imagesToPdf(pages, doc.title, paper);
+  return doc.layout === 'card' ? cardsToPdf(pages, doc.title, paper) : imagesToPdf(pages, doc.title, paper);
 }
 
-export type ExportFormat = 'pdf' | 'docx' | 'pptx' | 'jpg' | 'txt';
+export type ExportFormat = 'pdf' | 'docx' | 'xlsx' | 'pptx' | 'jpg' | 'txt';
 
 export async function exportScan(doc: ScanDoc, format: ExportFormat, report: Report): Promise<OutFile[]> {
   const mime = typeOf(format)?.mime ?? 'image/jpeg';
@@ -127,6 +127,10 @@ export async function exportScan(doc: ScanDoc, format: ExportFormat, report: Rep
         pages.push(paragraphs.length ? { paragraphs } : await pageBytes(page));
       }
       return [writeOut(buildDocx(pages, doc.title), `${doc.title}.docx`, mime)];
+    }
+    case 'xlsx': {
+      const text = await ensureText(doc, report);
+      return [writeOut(toExcel(doc.pages.map((p) => text.get(p.id) ?? []), doc.title), `${doc.title}.xlsx`, mime)];
     }
     case 'pptx': {
       const slides = [];
@@ -148,6 +152,13 @@ export async function exportScan(doc: ScanDoc, format: ExportFormat, report: Rep
       return files;
     }
   }
+}
+
+/** An Excel file from the recognized text of each page, one sheet per page. */
+export function toExcel(pages: TextBlock[][], title: string): Uint8Array {
+  const sheets = pages.map((blocks, i) => ({ name: `Page ${i + 1}`, rows: toTable(blocks) })).filter((sheet) => sheet.rows.length);
+  if (!sheets.length) throw new Error('No text was found on these pages.');
+  return buildXlsx(sheets, title);
 }
 
 /** The document as a file people can use elsewhere: scans become PDFs, files stay as they are. */

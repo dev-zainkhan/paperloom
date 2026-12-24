@@ -10,7 +10,7 @@ of its own.
 | Capture | `modules/doc-kit` (Kotlin) | Google ML Kit document scanner, full mode, gallery import on |
 | Page clean-up, OCR, PDF pages | `modules/doc-kit` (Kotlin) | Own image pipeline; ML Kit text recognition (Latin model bundled); Android `PdfRenderer` |
 | Showing Office files | `viewer/` (web page in a WebView) | `docx-preview`, `@aiden0z/pptx-renderer`, SheetJS, own readers for old `.doc`, `.ppt`, `.rtf` |
-| Editing and writing files | `src/lib/pdfEdit.ts`, `src/lib/officeWrite.ts` | `@cantoo/pdf-lib`; Word and PowerPoint files written by hand and zipped with `fflate` |
+| Editing and writing files | `src/lib/pdfEdit.ts`, `src/lib/officeWrite.ts` | `@cantoo/pdf-lib`; Word, Excel and PowerPoint files written by hand and zipped with `fflate` |
 
 ## Layout
 
@@ -26,9 +26,9 @@ app/                       Screens (Expo Router: file path = route)
   incoming, +native-intent Files from "Open with" and "Share"
 src/
   components/              UI kit (ui.tsx), viewer, page grid, crop, thumbnails
-  features/                capture.ts, documents.ts (open, export, share), tools.ts (registry)
-  lib/                     Logic without UI. pdfEdit, officeWrite, textLayout and format
-                           have no React Native imports, so scripts/ can test them in Node
+  features/                capture.ts, documents.ts (open, export, share), backup.ts, tools.ts (registry)
+  lib/                     Logic without UI. pdfEdit, officeWrite, textLayout, backupFormat and
+                           format have no React Native imports, so scripts/ can test them in Node
   store/                   library, prefs, ui (progress panel, messages)
   theme/                   Palettes, type styles, createStyles()
 modules/doc-kit/           Native Android module (Kotlin) and its typed wrapper
@@ -74,9 +74,31 @@ when it comes near the screen and dropped when it is far away.
 - Changing the stored shape means raising `version` in `src/store/library.ts` and extending
   `migrate`.
 
+## Excel from a page
+
+Recognition returns loose lines with their positions, not tables. `toTable` in `textLayout.ts`
+first undoes a small tilt, then puts lines side by side into rows. Narrow cells show where the
+columns are; a cell above several columns goes in the first. `readNumber` in `officeWrite.ts`
+decides what becomes a number. Phone numbers, codes with leading zeros and dates stay text.
+
+## ID cards
+
+A scan with `layout: 'card'` is an ordinary scan, so each side can be edited. Only its PDF
+differs: `cardsToPdf` puts two sides on one sheet in the real size of a card (85.6 mm wide).
+
+## Backup
+
+One zip with `paperloom-backup.json` and the files of every document. `backupFormat.ts` decides
+what goes in and checks everything that comes back; `Archive.kt` streams the zip, so size is not
+limited by memory. Restoring only adds documents: one that is already here is left alone.
+Settings and the saved signature are not included. Raise `VERSION` in `backupFormat.ts` when an
+older app could not read the new format.
+
 ## Limits worth knowing
 
 - Text recognition reads printed Latin script. ML Kit has no Arabic or Urdu model.
+- Tables are found by position only. Merged cells and text wrapped inside a cell can end up in
+  separate rows.
 - Old `.doc` and `.ppt` files show their text only, not their layout.
 - The invisible text in searchable PDFs uses a built-in font that covers Western European
   letters; others are left out of the text layer (the picture is always complete).

@@ -58,6 +58,10 @@ interface DocKitNative {
   saveToDevice(uri: string, name: string, mime: string): Promise<boolean>;
   copyToContentUri(uri: string, target: string): Promise<void>;
   openInOtherApp(contentUri: string, mime: string): Promise<void>;
+  /** Puts files into one zip: name inside it -> file. */
+  pack(files: Record<string, string>, target: string): Promise<void>;
+  /** Only unpacks the names a backup uses, see Archive.kt. */
+  unpack(source: string, targetDir: string): Promise<void>;
 }
 
 const native = requireOptionalNativeModule<DocKitNative>('DocKit');

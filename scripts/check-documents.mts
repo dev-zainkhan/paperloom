@@ -1,5 +1,6 @@
 // Runs every PDF, Word and PowerPoint function on real files:  npm run check:documents
 // Pass a folder to keep the results:  npm run check:documents -- C:\temp\out
+import { deepStrictEqual } from 'node:assert';
 import { webcrypto } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,8 @@ import { join } from 'node:path';
 import { PDFDocument, StandardFonts, degrees } from '@cantoo/pdf-lib';
 import { unzipSync, strFromU8 } from 'fflate';
 import * as pdf from '../src/lib/pdfEdit';
-import { buildDocx, buildPptx } from '../src/lib/officeWrite';
+import { MANIFEST, packLibrary, placeDoc, readManifest } from '../src/lib/backupFormat';
+import { buildDocx, buildPptx, buildXlsx, readNumber } from '../src/lib/officeWrite';
 import { parsePageRange, uniqueNames } from '../src/lib/format';
 
 globalThis.crypto ??= webcrypto as Crypto;
@@ -134,6 +136,56 @@ await check('PowerPoint export', () => {
   const bytes = buildPptx([{ ...photo, text: 'Alt & text' }, photo], 'Test deck');
   keep('export.pptx', bytes);
   same(Object.keys(unzipSync(bytes)).filter((n) => /slides\/slide\d/.test(n)).length, 2);
+});
+await check('numbers are told apart from codes', () => {
+  const got = (texts: string[]) => texts.map((t) => { const n = readNumber(t); return n && [n.value, n.format]; });
+  same(got(['42', '4.50', '1,250.00', '12,34,567', '1.234,56', '-7', '12.5%', '(1,250.00)', 'Rs. 1,200', '$5.99']), [
+    [42, 'General'], [4.5, '0.00'], [1250, '#,##0.00'], [1234567, '#,##0'], [1234.56, '#,##0.00'], [-7, 'General'], [0.125, '0.0%'], [-1250, '#,##0.00'], [1200, '"Rs. "#,##0'], [5.99, '"$"0.00'],
+  ]);
+  const codes = ['0300 1234567', '03001234567', '35202-1234567-1', '12/05/2026', '9:30', '007', '(1)', '1.', '123456789012', 'Rs.', '', 'A4', '1,23'];
+  same(got(codes), codes.map(() => null));
+});
+await check('Excel export', () => {
+  const rows = [['Item & <size>', 'Price'], ['Paper', '1,250.50'], ['Phone', '03001234567'], ['', 'Rs. 300'], ['=1+1', '15%']];
+  const bytes = buildXlsx([{ name: 'Page 1', rows }, { name: 'a/b: "c"', rows: [['One line of text that is quite long']] }], 'Test "sheet"');
+  keep('export.xlsx', bytes);
+  const sheet = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  for (const part of ['Item &amp; &lt;size&gt;', '<v>1250.5</v>', '>03001234567<', '<c r="B4"', '>=1+1<']) if (!sheet.includes(part)) throw new Error(`missing ${part}`);
+});
+await check('ID card sides share one sheet in real size', async () => {
+  const card = { jpeg, width: 1012, height: 638, lines: [{ text: 'Name', x: 0.1, y: 0.1, w: 0.3, h: 0.08 }] };
+  const bytes = await pdf.cardsToPdf([card, card, card], 'Card', 'fit');
+  keep('card.pdf', bytes);
+  const doc = await PDFDocument.load(bytes);
+  same([doc.getPageCount(), Math.round(doc.getPage(0).getWidth())], [2, 595]);
+});
+await check('backup comes back as it was', () => {
+  const at = 'file:///data/user/0/app/files';
+  const page = { id: 'p1', uri: `${at}/pages/p1-x.jpg`, sourceUri: `${at}/pages/p1-source.jpg`, width: 10, height: 20, createdAt: 1, look: 'clean' as const, rotation: 90 as const, brightness: 0.2, contrast: 0, textAt: 5 };
+  const same1 = { ...page, id: 'p2', uri: `${at}/pages/p2-source.jpg`, sourceUri: `${at}/pages/p2-source.jpg`, textAt: undefined };
+  const base = { createdAt: 1, updatedAt: 2, openedAt: 3, starred: true };
+  const docs = [
+    { ...base, id: 'd1', kind: 'scan' as const, title: 'ID / card', layout: 'card' as const, pages: [page, same1] },
+    { ...base, id: 'd2', kind: 'pdf' as const, title: 'Bill', ext: 'pdf', uri: `${at}/files/d2.pdf`, size: 9, pageCount: 2, coverUri: `${at}/covers/d2-1.jpg`, locked: false },
+    { ...base, id: 'gone', kind: 'word' as const, title: 'Lost', ext: 'docx', uri: `${at}/files/gone.docx`, size: 9 },
+  ];
+  const packed = packLibrary(docs, (uri) => !uri.includes('gone'), (p) => `${at}/pages/${p.id}-text.json`);
+  same(Object.keys(packed.files), ['pages/p1.jpg', 'pages/p1-source.jpg', 'pages/p1-text.json', 'pages/p2.jpg', 'files/d2.pdf', 'covers/d2.jpg']);
+  const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
+  const back = readManifest(packed.manifest).map((d) => placeDoc(d, (name) => packed.files[name]));
+  deepStrictEqual(plain(back), plain(docs.slice(0, 2)));
+  same(placeDoc(readManifest(packed.manifest)[1], () => undefined), null);
+});
+await check('a crafted backup cannot reach other files', () => {
+  const page = { id: 'p', uri: '../../shared_prefs/x', width: 1, height: 1 };
+  const list = (docs: unknown[], more = {}) => JSON.stringify({ app: 'paperloom', version: 1, docs, ...more });
+  same(readManifest(list([
+    { id: 'a', kind: 'scan', pages: [page] }, { id: 'b', kind: 'pdf', ext: 'pdf', uri: 'file:///etc/hosts' }, { id: '../c', kind: 'pdf', ext: 'pdf', uri: 'files/c.pdf' },
+    { id: 'd', kind: 'pdf', ext: 'pdf', uri: 'files/../d.pdf' }, { id: 'e', kind: 'app', ext: 'apk', uri: 'files/e.apk' }, null, 7,
+  ])), []);
+  const refused = [ '{', '{}', list([], { app: 'other' }), list([], { version: 2 })].map((json) => { try { readManifest(json); return ''; } catch (e) { return (e as Error).message; } });
+  if (refused.some((m) => !m) || !refused[3].includes('newer version')) throw new Error(JSON.stringify(refused));
+  if (!/^[\w-]+\.json$/.test(MANIFEST)) throw new Error('bad list name');
 });
 await check('page ranges', () => {
   same(parsePageRange('1-3, 5', 6), [0, 1, 2, 4]);

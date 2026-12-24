@@ -79,7 +79,7 @@ export async function applyEdits(page: Page, edits: PageEdits): Promise<Page> {
   const finished = isUntouched(edits)
     ? await docKit().enhance({ source: page.sourceUri, target: new File(pagesDir(), `${page.id}-${newId()}.jpg`).uri, look: 'original', maxEdge: 3400, quality: 92 })
     : await render(page.id, page.sourceUri, edits);
-  deleteFile(textFile(page).uri);
+  deleteFile(pageTextFile(page).uri);
   return { ...page, ...edits, quad: edits.quad, ...finished, textAt: undefined };
 }
 
@@ -100,11 +100,11 @@ export function previewEdits(sourceUri: string, edits: PageEdits, maxEdge = 1200
 
 // --- Recognized text --------------------------------------------------------------
 
-const textFile = (page: Page) => new File(pagesDir(), `${page.id}-text.json`);
+export const pageTextFile = (page: Page) => new File(pagesDir(), `${page.id}-text.json`);
 
 export async function recognizePage(page: Page): Promise<TextBlock[]> {
   const blocks = await docKit().recognizeText(page.uri);
-  const file = textFile(page);
+  const file = pageTextFile(page);
   if (!file.exists) file.create();
   file.write(JSON.stringify(blocks));
   return blocks;
@@ -112,7 +112,7 @@ export async function recognizePage(page: Page): Promise<TextBlock[]> {
 
 export function readPageText(page: Page): TextBlock[] | null {
   if (!page.textAt) return null;
-  const file = textFile(page);
+  const file = pageTextFile(page);
   if (!file.exists) return null;
   try {
     return JSON.parse(file.textSync()) as TextBlock[];
@@ -124,5 +124,5 @@ export function readPageText(page: Page): TextBlock[] | null {
 export function deletePageFiles(page: Page): void {
   deleteFile(page.uri);
   deleteFile(page.sourceUri);
-  deleteFile(textFile(page).uri);
+  deleteFile(pageTextFile(page).uri);
 }

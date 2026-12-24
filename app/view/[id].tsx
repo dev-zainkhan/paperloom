@@ -19,7 +19,7 @@ import { useDoc } from '@/store/library';
 import { errorText, runTask, showToast } from '@/store/ui';
 import { createStyles, font, space, useTheme } from '@/theme';
 
-const PDF_TOOLS: ToolId[] = ['split', 'compress', 'to-word', 'to-images', 'numbers', 'watermark', 'lock'];
+const PDF_TOOLS: ToolId[] = ['split', 'compress', 'to-word', 'to-excel', 'to-images', 'numbers', 'watermark', 'lock'];
 
 /** Keyed, so moving from one file straight to another starts clean. */
 export default function ViewRoute() {

@@ -13,7 +13,7 @@
   `app.config.ts` or a config plugin in `plugins/`, never by editing `android/`.
 - Never change `android.package`: it is the app's identity on Google Play.
 - Keep `src/lib` free of UI; user-facing alerts belong in screens or `src/features`.
-  `pdfEdit`, `officeWrite`, `textLayout` and `format` must not import React Native.
+  `pdfEdit`, `officeWrite`, `textLayout`, `backupFormat` and `format` must not import React Native.
 - `assets/viewer/viewer.html` is generated: edit `viewer/`, then `npm run build:viewer`.
 - The app has no ads and makes no network requests. Keep it that way unless asked.
 - Anything that sends new data off the device requires updating the privacy policy

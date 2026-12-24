@@ -3,9 +3,15 @@
  * can run every function here in Node.
  */
 import {
+  appendBezierCurve,
+  clip,
+  closePath,
   concatTransformationMatrix,
   degrees,
+  endPath,
   LineCapStyle,
+  lineTo,
+  moveTo,
   PDFArray,
   PDFDict,
   PDFDocument,
@@ -93,13 +99,18 @@ function drawTextLayer(page: PDFPage, font: PDFFont, lines: TextLayerLine[], box
   }
 }
 
-/** Puts photos into a PDF as they are: no re-compression, so nothing gets blurrier. */
-export async function imagesToPdf(pages: ImagePage[], title: string, paper: PaperSize): Promise<Uint8Array> {
+async function newPdf(pages: ImagePage[], title: string): Promise<PDFDocument> {
   if (!pages.length) throw new Error('There are no pages to export.');
   const pdf = await PDFDocument.create();
   pdf.setTitle(title);
   pdf.setProducer('Paperloom');
   pdf.setCreator('Paperloom');
+  return pdf;
+}
+
+/** Puts photos into a PDF as they are: no re-compression, so nothing gets blurrier. */
+export async function imagesToPdf(pages: ImagePage[], title: string, paper: PaperSize): Promise<Uint8Array> {
+  const pdf = await newPdf(pages, title);
   const font = pages.some((p) => p.lines?.length) ? await pdf.embedFont(StandardFonts.Helvetica) : null;
 
   for (const input of pages) {
@@ -122,6 +133,54 @@ export async function imagesToPdf(pages: ImagePage[], title: string, paper: Pape
     if (font && input.lines?.length) drawTextLayer(page, font, input.lines, box);
   }
   return pdf.save();
+}
+
+const MM = 72 / 25.4;
+/** The size of bank and identity cards everywhere (ISO 7810 ID-1), and its rounded corners. */
+const CARD = { long: 85.6 * MM, corner: 3.18 * MM };
+export const CARDS_PER_SHEET = 2;
+
+/** Puts the front and back of cards on one sheet, in real size, like a photocopy. */
+export async function cardsToPdf(sides: ImagePage[], title: string, paper: PaperSize): Promise<Uint8Array> {
+  const pdf = await newPdf(sides, title);
+  const font = sides.some((p) => p.lines?.length) ? await pdf.embedFont(StandardFonts.Helvetica) : null;
+  const [pageW, pageH] = PAPER[paper === 'letter' ? 'letter' : 'a4'];
+  const gap = 14 * MM;
+
+  for (let i = 0; i < sides.length; i += CARDS_PER_SHEET) {
+    const cards = sides.slice(i, i + CARDS_PER_SHEET).map((side) => {
+      const scale = CARD.long / Math.max(side.width, side.height);
+      return { side, w: side.width * scale, h: side.height * scale };
+    });
+    const page = pdf.addPage([pageW, pageH]);
+    let top = (pageH + cards.reduce((sum, card) => sum + card.h, 0) + gap * (cards.length - 1)) / 2;
+    for (const { side, w, h } of cards) {
+      const box = { x: (pageW - w) / 2, y: top - h, w, h };
+      page.pushOperators(pushGraphicsState(), ...roundedBox(box, CARD.corner), clip(), endPath());
+      page.drawImage(await pdf.embedJpg(side.jpeg), { x: box.x, y: box.y, width: w, height: h });
+      page.pushOperators(popGraphicsState());
+      if (font && side.lines?.length) drawTextLayer(page, font, side.lines, box);
+      top -= h + gap;
+    }
+  }
+  return pdf.save();
+}
+
+function roundedBox({ x, y, w, h }: { x: number; y: number; w: number; h: number }, r: number) {
+  // How far the control points of a quarter circle are from its corner.
+  const k = r * 0.4477;
+  return [
+    moveTo(x + r, y),
+    lineTo(x + w - r, y),
+    appendBezierCurve(x + w - k, y, x + w, y + k, x + w, y + r),
+    lineTo(x + w, y + h - r),
+    appendBezierCurve(x + w, y + h - k, x + w - k, y + h, x + w - r, y + h),
+    lineTo(x + r, y + h),
+    appendBezierCurve(x + k, y + h, x, y + h - k, x, y + h - r),
+    lineTo(x, y + r),
+    appendBezierCurve(x, y + k, x + k, y, x + r, y),
+    closePath(),
+  ];
 }
 
 export async function mergePdfs(files: Uint8Array[]): Promise<Uint8Array> {

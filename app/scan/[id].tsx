@@ -7,7 +7,7 @@ import { DocMenu } from '@/components/DocMenu';
 import { FileMark } from '@/components/DocThumb';
 import { PageGrid } from '@/components/PageGrid';
 import { ActionBar, BarAction, Button, Empty, Header, IconButton, Prompt, Row, Sheet } from '@/components/ui';
-import { pickPhotos, scanPages } from '@/features/capture';
+import { CARD, pickPhotos, scanPages } from '@/features/capture';
 import { exportScan, runSave, runShare, type ExportFormat } from '@/features/documents';
 import { formatBytes, plural } from '@/lib/format';
 import { fileSize } from '@/lib/files';
@@ -21,6 +21,7 @@ import type { DocKind } from '@/types';
 const FORMATS: { id: ExportFormat; mark: DocKind | 'image'; title: string; detail: string }[] = [
   { id: 'pdf', mark: 'pdf', title: 'PDF', detail: 'Best for sending and printing' },
   { id: 'docx', mark: 'word', title: 'Word', detail: 'The recognised text, ready to edit' },
+  { id: 'xlsx', mark: 'sheet', title: 'Excel', detail: 'Tables, in rows and columns' },
   { id: 'pptx', mark: 'slides', title: 'PowerPoint', detail: 'One page on each slide' },
   { id: 'jpg', mark: 'image', title: 'Pictures', detail: 'Each page as a JPG' },
   { id: 'txt', mark: 'text', title: 'Plain text', detail: 'Only the words' },
@@ -50,21 +51,22 @@ export default function ScanScreen() {
     );
   }
 
+  const isCard = doc.layout === 'card';
   const add = async (source: typeof scanPages) => {
     setAdding(false);
-    const pages = await source();
+    const pages = await source(isCard ? CARD : undefined);
     if (pages.length) setPages(doc.id, (old) => [...old, ...pages]);
   };
 
   const make = async (format: ExportFormat, label: string) => {
     setExporting(false);
-    const files = await runTask(`Making the ${label}`, (report) => exportScan(doc, format, report));
+    const files = await runTask('Making the file', (report) => exportScan(doc, format, report));
     if (files) setReady({ files, label });
   };
 
   return (
     <View style={{ flex: 1 }}>
-      <Header title={doc.title} subtitle={plural(doc.pages.length, 'page')} onTitlePress={() => setRenaming(true)}>
+      <Header title={doc.title} subtitle={isCard ? 'ID card, both sides on one page' : plural(doc.pages.length, 'page')} onTitlePress={() => setRenaming(true)}>
         <IconButton icon="ellipsis-vertical" label="More" onPress={() => setMenu(true)} />
       </Header>
 
@@ -87,7 +89,9 @@ export default function ScanScreen() {
               </Pressable>
             );
           }}
-          footer={doc.pages.length > 1 ? <Text style={s.hint}>Hold a page to move it</Text> : null}
+          footer={isCard && doc.pages.length === 1
+            ? <Text style={s.hint}>Only one side so far. Add the other with Add pages.</Text>
+            : doc.pages.length > 1 ? <Text style={s.hint}>Hold a page to move it</Text> : null}
         />
       ) : (
         <View style={{ flex: 1 }}>

@@ -7,7 +7,8 @@ import { docKit } from '../../modules/doc-kit';
 import { DocPicker } from '@/components/DocPicker';
 import { DocRow } from '@/components/DocRow';
 import { Button, Empty, Field, Header, Row, Segmented } from '@/components/ui';
-import { openDoc, runSave, runShare, scanToPdf, shareDoc, saveDoc, sizeNote } from '@/features/documents';
+import { pickPhotos, scanPages, startCard } from '@/features/capture';
+import { openDoc, runSave, runShare, scanToPdf, shareDoc, saveDoc, sizeNote, toExcel } from '@/features/documents';
 import { TOOLS, type Tool, type ToolId } from '@/features/tools';
 import { newWorkFile, sanitizeFileName } from '@/lib/files';
 import { defaultTitle, parsePageRange, plural } from '@/lib/format';
@@ -19,7 +20,7 @@ import { toParagraphs } from '@/lib/textLayout';
 import { useLibrary } from '@/store/library';
 import { runTask, type Report } from '@/store/ui';
 import { createStyles, font, radius, space, useTheme } from '@/theme';
-import type { Doc, FileDoc } from '@/types';
+import type { Doc, FileDoc, TextBlock } from '@/types';
 
 type Level = 'light' | 'medium' | 'strong';
 const LEVELS: Record<Level, { label: string; detail: string; maxEdge: number; quality: number }> = {
@@ -104,6 +105,8 @@ export default function ToolScreen() {
       <Header title={tool.title} subtitle={result ? undefined : tool.detail} onBack={back} />
       {result ? (
         <Done result={result} onClose={() => router.back()} />
+      ) : tool.id === 'id-card' ? (
+        <CardStart />
       ) : confirmed ? (
         <OptionsStep tool={tool} docs={docs} options={options} trouble={trouble} onChange={(patch) => { setTrouble(''); setOptions((o) => ({ ...o, ...patch })); }} onRun={run} />
       ) : (
@@ -129,11 +132,19 @@ const BUSY: Partial<Record<ToolId, string>> = {
   lock: 'Adding the password',
   unlock: 'Removing the password',
   'to-word': 'Reading the pages',
+  'to-excel': 'Reading the pages',
   'to-images': 'Making pictures',
 };
 
+/** Pages with a picture of their own. */
 function pagesIn(doc: Doc | undefined): number {
   return doc?.kind === 'scan' ? doc.pages.length : (doc?.pageCount ?? 0);
+}
+
+/** Pages the PDF has: both sides of an ID card go on one. */
+function sheetsIn(doc: Doc | undefined): number {
+  const pages = pagesIn(doc);
+  return doc?.kind === 'scan' && doc.layout === 'card' ? Math.ceil(pages / pdf.CARDS_PER_SHEET) : pages;
 }
 
 function check(tool: Tool, docs: Doc[], o: Options): string {
@@ -141,8 +152,8 @@ function check(tool: Tool, docs: Doc[], o: Options): string {
   if (locked && tool.id !== 'unlock') return `"${locked.title}" is protected with a password. Remove the password first.`;
   switch (tool.id) {
     case 'split':
-      if (pagesIn(docs[0]) < 2) return 'This document has only one page.';
-      if (o.split === 'range' && !parsePageRange(o.range, pagesIn(docs[0]))) return `Write page numbers from 1 to ${pagesIn(docs[0])}, for example 1-3, 5.`;
+      if (sheetsIn(docs[0]) < 2) return 'This document has only one page.';
+      if (o.split === 'range' && !parsePageRange(o.range, sheetsIn(docs[0]))) return `Write page numbers from 1 to ${sheetsIn(docs[0])}, for example 1-3, 5.`;
       return '';
     case 'numbers':
       return /^\d{1,5}$/.test(o.startAt.trim()) ? '' : 'Start with a whole number.';
@@ -178,7 +189,7 @@ async function execute(tool: Tool, docs: Doc[], o: Options, report: Report): Pro
     }
     case 'split': {
       const bytes = await bytesOf(doc);
-      const total = pagesIn(doc);
+      const total = sheetsIn(doc);
       if (o.split === 'range') {
         const pages = parsePageRange(o.range, total)!;
         return one(await pdf.arrangePages(bytes, pages.map((index) => ({ index }))), `pages ${o.range.trim().replace(/\s+/g, ' ')}`, `${plural(pages.length, 'page')} taken out`);
@@ -224,17 +235,18 @@ async function execute(tool: Tool, docs: Doc[], o: Options, report: Report): Pro
       return one(await pdf.unlockPdf(await bytesOf(doc), o.password), 'unlocked', 'Password removed');
     case 'to-word': {
       const pages: WordPage[] = [];
-      const total = pagesIn(doc);
-      for (let i = 0; i < total; i++) {
-        report(i / total, `Reading page ${i + 1} of ${total}`);
-        const image = doc.kind === 'scan'
-          ? doc.pages[i]
-          : await docKit().renderPdfPage(doc.uri, i, 2000, newWorkFile('page.jpg').uri, 90);
-        const paragraphs = toParagraphs(await docKit().recognizeText(image.uri));
+      await readPages(doc, report, async (text, image) => {
+        const paragraphs = toParagraphs(text);
         pages.push(paragraphs.length ? { paragraphs } : { jpeg: await new File(image.uri).bytes(), width: image.width, height: image.height });
-      }
+      });
       const word = await addResult(buildDocx(pages, doc.title), doc.title, 'docx');
       return { title: 'Word file ready', note: 'The text can be edited. Pages without readable text were added as pictures.', docs: [word] };
+    }
+    case 'to-excel': {
+      const pages: TextBlock[][] = [];
+      await readPages(doc, report, (text) => pages.push(text));
+      const sheet = await addResult(toExcel(pages, doc.title), doc.title, 'xlsx');
+      return { title: 'Excel file ready', note: 'Each page is a sheet of its own. Compare the numbers with the original before you rely on them.', docs: [sheet] };
     }
     case 'to-images': {
       const pictures: OutFile[] = [];
@@ -254,6 +266,33 @@ async function execute(tool: Tool, docs: Doc[], o: Options, report: Report): Pro
   }
 }
 
+/** Recognizes the text of every page, one after the other. */
+async function readPages(doc: Doc, report: Report, use: (text: TextBlock[], image: { uri: string; width: number; height: number }) => unknown) {
+  const total = pagesIn(doc);
+  for (let i = 0; i < total; i++) {
+    report(i / total, `Reading page ${i + 1} of ${total}`);
+    const image = doc.kind === 'scan'
+      ? doc.pages[i]
+      : await docKit().renderPdfPage(doc.uri, i, 2000, newWorkFile('page.jpg').uri, 90);
+    await use(await docKit().recognizeText(image.uri), image);
+  }
+}
+
+function CardStart() {
+  const s = useStyles();
+  return (
+    <>
+      <ScrollView contentContainerStyle={s.options}>
+        <Text style={s.note}>Photograph the front, turn the card over, then photograph the back. Both sides go on one page, in the size of the real card.</Text>
+      </ScrollView>
+      <StickyFooter>
+        <Button label="Scan the card" icon="scan" tone="sun" onPress={() => startCard(scanPages)} />
+        <Button label="Choose two photos" icon="images-outline" tone="quiet" onPress={() => startCard(pickPhotos)} />
+      </StickyFooter>
+    </>
+  );
+}
+
 function StickyFooter({ children }: { children: ReactNode }) {
   const s = useStyles();
   const insets = useSafeAreaInsets();
@@ -270,7 +309,7 @@ function OptionsStep({ tool, docs, options: o, trouble, onChange, onRun }: {
 }) {
   const s = useStyles();
   const { c } = useTheme();
-  const total = pagesIn(docs[0]);
+  const total = sheetsIn(docs[0]);
   if (!docs.length) return <Empty icon="document-outline" title="This document is gone" body="Go back and choose another one." />;
 
   const labelled = (label: string, field: ReactNode) => (
@@ -317,13 +356,14 @@ function OptionsStep({ tool, docs, options: o, trouble, onChange, onRun }: {
     ),
     unlock: labelled('Password of this PDF', <Field value={o.password} onChangeText={(password) => onChange({ password })} secureTextEntry autoCapitalize="none" autoCorrect={false} accessibilityLabel="Password" />),
     'to-word': <Text style={s.note}>Printed text in Latin letters is recognised on this phone. Table rows stay together; other layout is not kept.</Text>,
-    'to-images': <Text style={s.note}>You get {plural(total, 'picture')} in high quality, to save or share.</Text>,
+    'to-excel': <Text style={s.note}>Best for printed tables, bills and statements in Latin letters. Text is recognised on this phone and put into rows and columns.</Text>,
+    'to-images': <Text style={s.note}>You get {plural(pagesIn(docs[0]), 'picture')} in high quality, to save or share.</Text>,
     merge: <Text style={s.note}>They are joined in this order.</Text>,
   };
 
   const action: Partial<Record<ToolId, string>> = {
     merge: 'Merge', split: 'Split', compress: 'Compress', numbers: 'Add numbers', watermark: 'Add watermark',
-    lock: 'Add password', unlock: 'Remove password', 'to-word': 'Make Word file', 'to-images': 'Make pictures',
+    lock: 'Add password', unlock: 'Remove password', 'to-word': 'Make Word file', 'to-excel': 'Make Excel file', 'to-images': 'Make pictures',
   };
 
   return (

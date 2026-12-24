@@ -49,6 +49,8 @@ interface DocBase {
 export interface ScanDoc extends DocBase {
   kind: 'scan';
   pages: Page[];
+  /** ID cards: front and back go on one sheet of paper, in real size. */
+  layout?: 'card';
 }
 
 export type FileKind = 'pdf' | 'word' | 'slides' | 'sheet' | 'text';

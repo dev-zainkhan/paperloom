@@ -8,8 +8,10 @@ import { fileStorage } from './storage';
 
 interface LibraryStore {
   docs: Doc[];
-  addScan: (pages: Page[], title?: string) => ScanDoc;
+  addScan: (pages: Page[], title?: string, layout?: ScanDoc['layout']) => ScanDoc;
   add: (doc: Doc) => void;
+  /** Adds the documents of a backup. */
+  restore: (docs: Doc[]) => void;
   update: (id: string, patch: { title?: string; starred?: boolean; openedAt?: number }) => void;
   /** Replaces the pages of a scan. Files of pages that disappear are deleted. */
   setPages: (id: string, change: (pages: Page[]) => Page[]) => void;
@@ -52,13 +54,14 @@ export const useLibrary = create<LibraryStore>()(
     (set, get) => ({
       docs: [],
 
-      addScan: (pages, title) => {
+      addScan: (pages, title, layout) => {
         const now = Date.now();
         const doc: ScanDoc = {
           id: newId(),
           kind: 'scan',
           title: title ?? defaultTitle('Scan'),
           pages,
+          ...(layout ? { layout } : null),
           createdAt: now,
           updatedAt: now,
         };
@@ -67,6 +70,8 @@ export const useLibrary = create<LibraryStore>()(
       },
 
       add: (doc) => set((s) => ({ docs: [doc, ...s.docs] })),
+
+      restore: (docs) => set((s) => ({ docs: [...s.docs, ...docs] })),
 
       update: (id, patch) =>
         set((s) => ({

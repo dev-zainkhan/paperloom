@@ -34,7 +34,7 @@ your country's trademark register for "Paperloom".
 ## 3. Build the bundle
 
 1. In [`app.config.ts`](../app.config.ts), set `version` (shown to users, e.g.
-   `2.0.0`) and increase `android.versionCode` by 1 for **every** upload.
+   `2.1.0`) and increase `android.versionCode` by 1 for **every** upload.
 2. Build:
 
    ```powershell
@@ -45,7 +45,7 @@ your country's trademark register for "Paperloom".
    The script refuses to build if the upload key isn't configured.
 
 Optional: `npm run build:apk` builds a release APK (signed with the same key) to
-install on a phone with `adb install -r release\Paperloom-2.0.0.apk`.
+install on a phone with `adb install -r release\Paperloom-2.1.0.apk`.
 
 ## 4. Play Console: create the app
 
@@ -103,7 +103,7 @@ has no ads.
 
 1. Internal testing → install from the Play link on your phone and check: scan, export,
    save, share, opening a Word, PowerPoint, Excel and PDF file from another app, each tool,
-   and Settings > Privacy policy.
+   a backup and restore, and Settings > Privacy policy.
 2. Closed testing with 12+ testers for 14 days (new personal accounts).
 3. Apply for production, then **Send for review** under Publishing overview.
 
