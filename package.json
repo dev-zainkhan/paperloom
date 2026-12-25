@@ -15,6 +15,7 @@
     "create-upload-key": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-upload-key.ps1",
     "build:viewer": "node scripts/build-viewer.mjs",
     "build:icons": "node scripts/build-icons.mjs",
+    "build:store": "node scripts/build-store.mjs && node scripts/check-store.mjs",
     "check:documents": "esbuild scripts/check-documents.mts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/check-documents.mjs --log-level=warning && node node_modules/.cache/check-documents.mjs",
     "check:text": "esbuild scripts/check-text.mts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-text.mjs --log-level=warning && node node_modules/.cache/check-text.mjs",
     "check": "npm run typecheck && npm run check:documents && npm run check:text"

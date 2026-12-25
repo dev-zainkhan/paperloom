@@ -1,4 +1,5 @@
 // Draws every app icon from one shape:  npm run build:icons
+import { toOpaquePng } from './opaque-png.mjs';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,11 +60,11 @@ const pages = COLORS.map(
 <text x="40" y="116" text-anchor="middle" font-family="Figtree" font-weight="700" font-size="${LETTERS[i].length > 1 ? 26 : 42}" fill="#fff">${LETTERS[i]}</text></g>`,
 ).join('');
 const k = 190 / MARK_H;
-targets['../docs/store/feature-graphic.png'] = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+const featureGraphic = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
 <rect width="1024" height="500" fill="${INK}"/>
 <g transform="translate(72 110) scale(${k})">${mark(PAPER, SUN)}</g>
 <text x="230" y="222" font-family="Bricolage Grotesque" font-weight="700" font-size="76" letter-spacing="-2" fill="${PAPER}">Paperloom</text>
-<text x="234" y="274" font-family="Figtree" font-weight="500" font-size="29" fill="#A7AEBB">Scan, open and edit</text>
+<text x="234" y="274" font-family="Figtree" font-weight="500" font-size="29" fill="#A7AEBB">Scan, open and convert</text>
 <text x="72" y="410" font-family="Figtree" font-weight="500" font-size="27" fill="${SUN}">No ads. No account. Everything stays on your phone.</text>
 ${pages}</svg>`;
 
@@ -76,6 +77,7 @@ const font = {
     join(fonts, 'figtree/700Bold/Figtree_700Bold.ttf'),
   ],
 };
+writeFileSync(join(assets, '../docs/store/feature-graphic.png'), toOpaquePng(new Resvg(featureGraphic, { font }).render()));
 for (const [name, svg] of Object.entries(targets)) {
   writeFileSync(join(assets, name), new Resvg(svg, { font }).render().asPng());
   console.log(name);
