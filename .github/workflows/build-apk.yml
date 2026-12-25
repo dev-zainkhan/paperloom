@@ -1,13 +1,21 @@
-# Builds an APK on GitHub's computers, for when this laptop is busy.
+# Builds the app on GitHub's computers, for when this laptop is busy.
 # Start it on GitHub under Actions > Build APK > Run workflow, or with:
 #
-#   gh workflow run build-apk.yml
+#   gh workflow run build-apk.yml                    test APK
+#   gh workflow run build-apk.yml -f target=aab      bundle for Google Play
 #
-# The APK is signed with Android's public debug key: fine for testing, refused by Google
-# Play. The upload key is not stored on GitHub and must stay that way.
+# Both carry Android's public debug key: fine for testing, refused by Google Play. The upload
+# key is not stored on GitHub and must stay that way; sign the bundle on your own computer.
 name: Build APK
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to build
+        type: choice
+        options: [apk, aab]
+        default: apk
 
 permissions:
   contents: read
@@ -33,7 +41,12 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
       - name: Generate the Android project
         run: npx expo prebuild --platform android --no-install
-      - name: Build
+      - name: Build the bundle
+        if: inputs.target == 'aab'
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon --console=plain
+      - name: Build the APK
+        if: inputs.target == 'apk'
         working-directory: android
         run: >
           ./gradlew assembleRelease --no-daemon --console=plain
@@ -41,7 +54,7 @@ jobs:
           -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
       - uses: actions/upload-artifact@v7
         with:
-          name: paperloom-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: paperloom-${{ inputs.target }}
+          path: android/app/build/outputs/${{ inputs.target == 'aab' && 'bundle/release/app-release.aab' || 'apk/release/app-release.apk' }}
           if-no-files-found: error
           retention-days: 14

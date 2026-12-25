@@ -51,9 +51,10 @@ export async function findPage(photoUri: string): Promise<Quad | undefined> {
 
 /**
  * Makes a page from a photo file: keeps the photo, and applies the look on top. The scanner
- * has already cropped its pages; for other photos, `findEdges` crops to the paper.
+ * has already cropped its pages; for other photos, `findEdges` crops to the paper. `seen` is
+ * where our camera saw the page, for when it can't be found in the photo.
  */
-export async function createPage(photoUri: string, look: PageLook, findEdges: boolean): Promise<Page> {
+export async function createPage(photoUri: string, look: PageLook, findEdges: boolean, seen?: Quad): Promise<Page> {
   const id = newId();
   // Bakes in the camera's rotation tag, so corners and pixels agree on which way is up.
   const source = await docKit().enhance({
@@ -64,7 +65,7 @@ export async function createPage(photoUri: string, look: PageLook, findEdges: bo
     quality: 93,
   });
   const plain: Page = { id, createdAt: Date.now(), sourceUri: source.uri, ...NO_EDITS, ...source };
-  const edits: PageEdits = { ...NO_EDITS, look, quad: findEdges ? await findPage(source.uri) : undefined };
+  const edits: PageEdits = { ...NO_EDITS, look, quad: findEdges ? ((await findPage(source.uri)) ?? seen) : undefined };
   if (isUntouched(edits)) return plain;
   try {
     return { ...plain, ...edits, ...(await render(id, source.uri, edits)) };

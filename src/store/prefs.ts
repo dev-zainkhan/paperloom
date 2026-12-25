@@ -11,6 +11,10 @@ interface Prefs {
   theme: ThemeChoice;
   layout: 'list' | 'grid';
   sort: LibrarySort;
+  /** Take the photo as soon as the page is held still. */
+  autoCapture: boolean;
+  /** Use the camera screen of Google Play services instead of ours. */
+  googleScanner: boolean;
   /** Look applied to newly scanned pages. */
   look: PageLook;
   paper: PaperSize;
@@ -29,6 +33,8 @@ export const usePrefs = create<PrefsStore>()(
       theme: 'system',
       layout: 'list',
       sort: 'recent',
+      autoCapture: true,
+      googleScanner: false,
       look: 'clean',
       paper: 'a4',
       searchable: true,

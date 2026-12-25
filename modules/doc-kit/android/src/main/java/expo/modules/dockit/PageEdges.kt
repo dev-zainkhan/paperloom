@@ -154,15 +154,14 @@ object PageEdges {
       var total = 0f
       var weakest = 1f
       for (n in 0..3) {
-        val (inside, outside) = rim(g, shape.corners[n], shape.corners[(n + 1) % 4])
-        // Per side: paper can be brighter than the desk on one side and darker on another.
-        val side = max(inside, outside)
+        val side = rim(g, shape.corners[n], shape.corners[(n + 1) % 4])
         total += side
         weakest = min(weakest, side)
       }
       val support = total / 4f
       if (weakest < 0.36f || support < 0.55f + max(0f, 0.45f - shape.area) * 0.6f) continue
-      val value = support + 0.6f * shape.area
+      // The weakest side counts extra: with a line of the table, half of two sides is missing.
+      val value = 0.6f * support + 0.4f * weakest + 0.6f * shape.area
       if (value > score) {
         score = value
         best = shape.corners
@@ -220,16 +219,19 @@ object PageEdges {
     return if (area < 0.24f) null else Shape(area, q)
   }
 
-  /** How much of a side is a real edge, brighter inside and brighter outside. */
-  private fun rim(g: Gradient, p: P, q: P): Pair<Float, Float> {
+  /**
+   * How much of a side is a real edge. Paper can be brighter than the desk on one side and
+   * darker on another. It may also change once along a side, where a dark heading or a
+   * coloured band begins; changing back and forth is print, not a rim.
+   */
+  private fun rim(g: Gradient, p: P, q: P): Float {
     val samples = 36
     val dx = q.x - p.x
     val dy = q.y - p.y
     val length = max(1f, hypot(dx, dy))
     val ix = -dy / length
     val iy = dx / length
-    var inside = 0
-    var outside = 0
+    val kind = IntArray(samples) // 1: brighter inside, -1: brighter outside
     var seen = 0
     for (i in 0 until samples) {
       val f = (i + 0.5f) / samples
@@ -245,11 +247,20 @@ object PageEdges {
         low = min(low, v)
       }
       // Print has both kinds of edge close together; the rim of a sheet has one.
-      if (high > 0.14f && high > -low * 1.6f) inside++
-      else if (low < -0.14f && -low > high * 1.6f) outside++
+      if (high > 0.14f && high > -low * 1.6f) kind[i] = 1
+      else if (low < -0.14f && -low > high * 1.6f) kind[i] = -1
     }
-    if (seen <= samples / 2) return 0f to 0f
-    return inside / samples.toFloat() to outside / samples.toFloat()
+    if (seen <= samples / 2) return 0f
+    var best = 0f
+    for (first in intArrayOf(1, -1)) {
+      var hits = kind.count { it == -first }
+      for (split in 0..samples) {
+        if (split > 0) hits += if (kind[split - 1] == first) 1 else if (kind[split - 1] == -first) -1 else 0
+        val changes = split in 1 until samples
+        best = max(best, hits / samples.toFloat() - if (changes) 0.015f else 0f)
+      }
+    }
+    return best
   }
 
   private fun settle(g: Gradient, corners: List<P>): List<P> {

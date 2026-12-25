@@ -43,7 +43,8 @@ body { margin: 0; color: var(--ink); font: 16px/1.55 Arial, sans-serif; }
 .sheet td, .sheet th { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 5px 7px; }
 .sheet td { background: var(--page); color: var(--ink); vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; overflow-wrap: break-word; }
 .sheet td.filled { color: #17191e; }
-.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet td.filled-dark { color: #fff; }
+.sheet td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sheet th { background: var(--head); color: var(--dim); font-weight: 400; font-size: 12px; text-align: center; position: sticky; z-index: 1; }
 .sheet thead th { top: 0; z-index: 2; }
 .sheet tbody th { left: 0; }

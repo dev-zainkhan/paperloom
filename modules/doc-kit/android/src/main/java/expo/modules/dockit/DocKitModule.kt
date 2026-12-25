@@ -62,7 +62,7 @@ class DocKitModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DocKit")
 
-    // --- Scanning -------------------------------------------------------------
+    // --- Google's scanner -------------------------------------------------------------
 
     AsyncFunction("scan") { options: ScanOptions, promise: Promise ->
       val activity = appContext.currentActivity
@@ -118,6 +118,18 @@ class DocKitModule : Module() {
       } catch (e: Exception) {
         finishScan { it.reject(CodedException("ERR_SCAN", "The scanned pages could not be saved.", e)) }
       }
+    }
+
+    // --- Our own camera ---------------------------------------------------------
+
+    View(PageCameraView::class) {
+      Events("onState", "onShutter", "onPhoto", "onProblem")
+      Prop("outputDir") { view: PageCameraView, dir: String -> view.outputDir = fileOf(dir) }
+      Prop("auto") { view: PageCameraView, on: Boolean -> view.auto = on }
+      Prop("torch") { view: PageCameraView, on: Boolean -> view.torch = on }
+      AsyncFunction("takePhoto") { view: PageCameraView -> view.takePhoto() }.runOnQueue(Queues.MAIN)
+      OnViewDidUpdateProps { view: PageCameraView -> view.start() }
+      OnViewDestroys { view: PageCameraView -> view.stop() }
     }
 
     // --- Page images ----------------------------------------------------------

@@ -7,7 +7,7 @@ of its own.
 
 | Job | Where | How |
 |---|---|---|
-| Capture | `modules/doc-kit` (Kotlin) | Google ML Kit document scanner, full mode, gallery import on |
+| Capture | `modules/doc-kit` (Kotlin), `app/camera.tsx` | Own camera view on CameraX: live page outline, automatic photo. Google's ML Kit scanner is a choice in the settings |
 | Page clean-up, OCR, PDF pages | `modules/doc-kit` (Kotlin) | Own image pipeline; ML Kit text recognition (Latin model bundled); Android `PdfRenderer` |
 | Showing Office files | `viewer/` (web page in a WebView) | `docx-preview`, `@aiden0z/pptx-renderer`, SheetJS, own readers for old `.doc`, `.ppt`, `.rtf` |
 | Editing and writing files | `src/lib/pdfEdit.ts`, `src/lib/officeWrite.ts` | `@cantoo/pdf-lib`; Word, Excel and PowerPoint files written by hand and zipped with `fflate` |
@@ -17,6 +17,7 @@ of its own.
 ```text
 app/                       Screens (Expo Router: file path = route)
   (tabs)/                  Home, Files, Tools, Settings; the Scan button is in _layout.tsx
+  camera                   Our camera; opened with openCamera() in features/camera.ts
   scan/[id]                Pages of a scan: reorder, add, export
   page/[id]                Page editor: look, crop, rotate, adjust
   view/[id]                Viewer for every file type (?pdf=1 converts to PDF at once)
@@ -35,6 +36,16 @@ modules/doc-kit/           Native Android module (Kotlin) and its typed wrapper
 viewer/                    Source of assets/viewer/viewer.html
 plugins/                   Config plugins: release signing, Gradle and NDK settings
 ```
+
+## The camera
+
+`PageCameraView.kt` shows the live picture and draws the outline natively, so it stays smooth.
+About ten times a second `PageEdges.kt` looks for the page in a small copy of the frame, and
+`PageTracker.kt` decides what to say and when to take the photo: after 0.8 seconds without
+movement. It remembers a coarse print of the last page, so the same page isn't taken twice.
+An automatic photo without a page in it is thrown away and taken again.
+React Native only draws the buttons and gets events (`onState`, `onPhoto`). Pages are cleaned
+up one after the other in the background while the next one is already in view.
 
 ## Page clean-up
 

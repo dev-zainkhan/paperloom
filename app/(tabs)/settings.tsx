@@ -30,7 +30,7 @@ const LOOK_DETAIL = {
 export default function Settings() {
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { theme, look, paper, searchable, signature, set } = usePrefs();
+  const { theme, look, paper, searchable, signature, autoCapture, googleScanner, set } = usePrefs();
   const [pickingLook, setPickingLook] = useState(false);
   const [backup, setBackup] = useState<OutFile | null>(null);
   const openUrl = (url: string) => Linking.openURL(url).catch(() => Alert.alert('No app can open this', url));
@@ -50,6 +50,13 @@ export default function Settings() {
       </Section>
 
       <Section title="New scans">
+        <ToggleRow
+          icon="timer-outline"
+          title="Automatic photos"
+          detail="Takes the photo as soon as the page is held still"
+          value={autoCapture}
+          onChange={(on) => set({ autoCapture: on })}
+        />
         <Row icon="color-wand-outline" title="Page look" detail={`${LOOKS.find((l) => l.id === look)?.label}. ${LOOK_DETAIL[look]}`} onPress={() => setPickingLook(true)} />
         <ToggleRow
           icon="search-outline"
@@ -57,6 +64,13 @@ export default function Settings() {
           detail="Recognises printed text in Latin letters, on this phone, when you make a PDF"
           value={searchable}
           onChange={(on) => set({ searchable: on })}
+        />
+        <ToggleRow
+          icon="logo-google"
+          title="Google's camera screen"
+          detail="Use it instead of Paperloom's, if page edges are often missed"
+          value={googleScanner}
+          onChange={(on) => set({ googleScanner: on })}
         />
         <View style={s.pad}>
           <Text style={s.label}>PDF paper size</Text>

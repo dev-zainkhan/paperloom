@@ -245,11 +245,12 @@ export function buildXlsx(pages: SheetPage[], title: string): Uint8Array {
 
   pages.forEach((page, i) => {
     const widths: number[] = [];
+    const hasTable = page.rows.some((row) => row.filter(Boolean).length > 1);
     const rows = page.rows.map((row, r) => {
       const cells = row.map((text, col) => {
         if (!text) return '';
-        // A line on its own may run over the empty cells next to it, so it sets no width.
-        if (row.filter(Boolean).length > 1) widths[col] = Math.max(widths[col] ?? 0, text.length);
+        // Above a table, a line on its own may run over the empty cells next to it.
+        if (!hasTable || row.filter(Boolean).length > 1) widths[col] = Math.max(widths[col] ?? 0, text.length);
         const ref = `${columnName(col)}${r + 1}`;
         const number = readNumber(text);
         if (!number) return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${esc(text.slice(0, 32000))}</t></is></c>`;
@@ -259,7 +260,7 @@ export function buildXlsx(pages: SheetPage[], title: string): Uint8Array {
       });
       return `<row r="${r + 1}">${cells.join('')}</row>`;
     });
-    const cols = Array.from(widths, (w = 0, c) => `<col min="${c + 1}" max="${c + 1}" width="${Math.min(60, Math.max(9, w + 2))}" customWidth="1"/>`).join('');
+    const cols = Array.from(widths, (w = 0, c) => `<col min="${c + 1}" max="${c + 1}" width="${Math.min(hasTable ? 60 : 100, Math.max(9, w + 2))}" customWidth="1"/>`).join('');
     files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="${NS_S}">${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows.join('')}</sheetData></worksheet>`;
   });
 

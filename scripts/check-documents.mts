@@ -151,6 +151,8 @@ await check('Excel export', () => {
   keep('export.xlsx', bytes);
   const sheet = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
   for (const part of ['Item &amp; &lt;size&gt;', '<v>1250.5</v>', '>03001234567<', '<c r="B4"', '>=1+1<']) if (!sheet.includes(part)) throw new Error(`missing ${part}`);
+  // A page of plain text gets a column as wide as its lines.
+  if (!strFromU8(unzipSync(bytes)['xl/worksheets/sheet2.xml']).includes('width="37"')) throw new Error('column is too narrow');
 });
 await check('ID card sides share one sheet in real size', async () => {
   const card = { jpeg, width: 1012, height: 638, lines: [{ text: 'Name', x: 0.1, y: 0.1, w: 0.3, h: 0.08 }] };

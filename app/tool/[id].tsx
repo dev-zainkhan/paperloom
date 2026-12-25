@@ -232,7 +232,10 @@ async function execute(tool: Tool, docs: Doc[], o: Options, report: Report): Pro
     case 'lock':
       return one(await pdf.lockPdf(await bytesOf(doc), o.password), 'locked', 'Password added', 'Nobody can open this file without the password, and it cannot be recovered. Keep it somewhere safe.');
     case 'unlock':
-      return one(await pdf.unlockPdf(await bytesOf(doc), o.password), 'unlocked', 'Password removed');
+      return {
+        title: 'Password removed',
+        docs: [await addResult(await pdf.unlockPdf(await bytesOf(doc), o.password), `${doc.title.replace(/ \(locked\)$/, '')} (unlocked)`, 'pdf')],
+      };
     case 'to-word': {
       const pages: WordPage[] = [];
       await readPages(doc, report, async (text, image) => {

@@ -10,6 +10,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 }
 
+/** The library reads the colour of a cell but not of its text, so choose one that can be read. */
+function isDark(argb: string): boolean {
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(argb.slice(-6).slice(i, i + 2), 16));
+  return r * 0.3 + g * 0.59 + b * 0.11 < 128;
+}
+
 function buildTable(sheet: XLSX.WorkSheet, allRows: boolean): HTMLElement {
   const holder = el('div', 'sheet');
   const ref = sheet['!ref'];
@@ -37,7 +43,8 @@ function buildTable(sheet: XLSX.WorkSheet, allRows: boolean): HTMLElement {
   for (let c = range.s.c; c <= lastCol; c++) {
     const col = el('col');
     const width = sheet['!cols']?.[c]?.wpx;
-    col.style.width = `${Math.min(420, Math.max(44, width ?? 88))}px`;
+    // Excel's width is for the text alone; our cells have padding.
+    col.style.width = `${Math.min(420, Math.max(44, (width ?? 74) + 16))}px`;
     cols.append(col);
     head.append(el('th', undefined, XLSX.utils.encode_col(c)));
   }
@@ -63,7 +70,7 @@ function buildTable(sheet: XLSX.WorkSheet, allRows: boolean): HTMLElement {
         const fill = (cell as any)?.s?.fgColor?.rgb as string | undefined;
         if (fill) {
           td.style.background = `#${fill.slice(-6)}`;
-          td.classList.add('filled');
+          td.classList.add(isDark(fill) ? 'filled-dark' : 'filled');
         }
         const span = spans.get(key);
         if (span) {

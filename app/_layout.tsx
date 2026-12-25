@@ -47,6 +47,8 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'slide_from_right', animationDuration: 220 }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="page/[id]" options={{ animation: 'fade' }} />
+          {/* Not with navigationBarHidden: Android then covers the camera with an explanation. */}
+          <Stack.Screen name="camera" options={{ animation: 'fade', contentStyle: { backgroundColor: '#0B0C0F' } }} />
           <Stack.Screen name="incoming" options={{ animation: 'none' }} />
         </Stack>
         <Overlays />

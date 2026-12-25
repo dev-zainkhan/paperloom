@@ -9,12 +9,15 @@ import { useLibrary } from '@/store/library';
 import { usePrefs } from '@/store/prefs';
 import { errorText, runTask, showToast } from '@/store/ui';
 import type { Page, PageLook } from '@/types';
+import { openCamera } from './camera';
 
 export interface CaptureOptions {
   /** Instead of the look chosen in the settings. */
   look?: PageLook;
   /** The most pages to take. */
   limit?: number;
+  /** Speak of a card with two sides instead of pages. */
+  card?: boolean;
 }
 
 /** Turns photos into pages, cleaning each one up. */
@@ -42,10 +45,12 @@ export async function pagesFromPhotos(uris: string[], findEdges = true, look = u
 
 let scanning = false;
 
-/** Opens the scanner. Empty when the user backs out. */
-export async function scanPages({ look, limit }: CaptureOptions = {}): Promise<Page[]> {
+/** Opens the camera. Empty when the user backs out. */
+export async function scanPages(options: CaptureOptions = {}): Promise<Page[]> {
+  if (!usePrefs.getState().googleScanner) return openCamera(options);
   if (scanning) return [];
   scanning = true;
+  const { look, limit } = options;
   try {
     return await pagesFromPhotos(await docKit().scan({ outputDir: newWorkDir().uri, ...(limit ? { pageLimit: limit } : null) }), false, look);
   } catch (err) {
@@ -54,30 +59,11 @@ export async function scanPages({ look, limit }: CaptureOptions = {}): Promise<P
       return [];
     }
     // No Google Play services, too little memory, or the scanner is still downloading.
-    return await new Promise((resolve) =>
-      Alert.alert(
-        'Automatic scanning is not available',
-        "This phone couldn't start Google's scanner. If it is still being installed, try again in a minute. You can also take a photo; the page edges are found for you.",
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => resolve([]) },
-          { text: 'Take a photo', onPress: () => photographPage(look).then(resolve) },
-        ],
-        { onDismiss: () => resolve([]) },
-      ),
-    );
+    showToast("Google's scanner is not available. Using Paperloom's camera.");
+    return openCamera(options);
   } finally {
     scanning = false;
   }
-}
-
-async function photographPage(look?: PageLook): Promise<Page[]> {
-  const access = await ImagePicker.requestCameraPermissionsAsync();
-  if (!access.granted) {
-    Alert.alert('Camera access is off', 'Allow the camera for Paperloom in the phone settings to photograph pages.');
-    return [];
-  }
-  const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.95 });
-  return shot.canceled ? [] : pagesFromPhotos(shot.assets.map((a) => a.uri), true, look);
 }
 
 export async function pickPhotos({ look, limit }: CaptureOptions = {}): Promise<Page[]> {
@@ -101,7 +87,7 @@ export const startScan = async () => openNewScan(await scanPages(), 'Scan');
 export const startFromPhotos = async () => openNewScan(await pickPhotos(), 'Photos');
 
 /** Page clean-up would wash out the pattern and the photo on a card. */
-export const CARD: CaptureOptions = { look: 'original', limit: 2 };
+export const CARD: CaptureOptions = { look: 'original', limit: 2, card: true };
 
 /** Front and back of an ID card, kept as one document that prints on one sheet. */
 export async function startCard(source: (options: CaptureOptions) => Promise<Page[]>) {
